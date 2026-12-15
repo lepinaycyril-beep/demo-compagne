@@ -53,6 +53,13 @@ button{font:inherit;color:inherit;cursor:pointer}
 .photo{align-self:flex-start;width:210px;aspect-ratio:3/4;border-radius:18px;overflow:hidden;background:var(--line);border:0;padding:0;position:relative}
 .photo img{width:100%;height:100%;object-fit:cover;display:block}
 .photo .wait{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:13px}
+.photo video{width:100%;height:100%;object-fit:cover;display:block}
+/* Rendu « téléphone » : grain, léger flou, cadrage de travers (réglé photo par photo) */
+.fx{position:relative;overflow:hidden}
+.fx img,.fx video{transform:rotate(var(--rot,0deg)) scale(var(--zoom,1));filter:brightness(var(--br,1)) contrast(var(--ct,1)) saturate(var(--sat,1)) sepia(var(--warm,0)) blur(var(--blur,0px))}
+.fx::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:var(--grain,.2);mix-blend-mode:overlay;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+.photo .play{position:absolute;left:10px;bottom:10px;width:28px;height:28px;border-radius:14px;background:rgba(0,0,0,.45);display:grid;place-items:center;z-index:1}
+.photo .play svg{width:12px;height:12px;fill:#fff}
 .typing{align-self:flex-start;display:flex;gap:4px;background:var(--bubble);padding:14px 16px;border-radius:20px}
 .typing i{width:6px;height:6px;border-radius:3px;background:var(--muted);animation:t 1.2s infinite}
 .typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}
@@ -65,7 +72,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 /* Galerie et réglages */
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-top:16px}
 .grid button{aspect-ratio:1;border:0;padding:0;border-radius:10px;overflow:hidden;background:var(--line)}
-.grid img{width:100%;height:100%;object-fit:cover}
+.grid img,.grid video{width:100%;height:100%;object-fit:cover;display:block}
+.grid button{position:relative}
 .row{display:flex;justify-content:space-between;align-items:center;min-height:50px;border-bottom:1px solid var(--line);gap:12px}
 .seg{display:flex;gap:14px}
 .seg button{border:0;background:transparent;min-height:44px;font-size:13px;color:var(--muted);padding:0}
@@ -101,7 +109,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 .card button{height:44px;border-radius:22px;border:0;background:var(--ink);color:var(--bg);font-weight:600}
 .viewer{position:absolute;inset:0;background:#000;display:none;align-items:center;justify-content:center;z-index:5}
 .viewer.on{display:flex}
-.viewer img{max-width:100%;max-height:100%}
+.viewer .fx{max-width:100%;max-height:100%;display:flex}
+.viewer img,.viewer video{max-width:100%;max-height:100dvh;object-fit:contain}
 .viewer .iconbtn{position:absolute;top:calc(12px + env(safe-area-inset-top));right:12px;color:#fff;border-color:#444}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 </style>
@@ -165,8 +174,8 @@ button{font:inherit;color:inherit;cursor:pointer}
   <div style="margin-top:22px"><label for="orkey" style="font-size:15px;font-weight:600">Clé OpenRouter (conseillé)</label>
   <p class="note" style="margin-top:4px">Pour ses réponses et ses émotions. Gratuit : crée une clé sur openrouter.ai, menu Keys. Elle reste dans ce navigateur.</p>
   <input id="orkey" type="password" autocomplete="off" placeholder="sk-or-…" style="width:100%;height:44px;border-radius:12px;border:1px solid var(--border);background:var(--surface);color:var(--ink);padding:0 14px;font-size:16px;margin-top:8px"></div>
-  <div style="margin-top:22px"><label for="key" style="font-size:15px;font-weight:600">Clé Pollinations (facultatif, pour les photos)</label>
-  <p class="note" style="margin-top:4px">Sans clé, la démo utilise l’accès gratuit sans compte, qui tombe parfois en panne. Avec une clé gratuite (connexion GitHub sur enter.pollinations.ai), c’est plus fiable et les photos sont plus réalistes (Z-Image-Turbo).</p>
+  <div style="margin-top:22px"><label for="key" style="font-size:15px;font-weight:600">Clé Pollinations (conseillé, pour les photos)</label>
+  <p class="note" style="margin-top:4px">Avec une clé (gratuite, connexion GitHub sur enter.pollinations.ai), ses photos gardent le même visage d’une fois à l’autre et elle peut envoyer des petites vidéos. Les photos coûtent presque rien sur les crédits gratuits ; les vidéos demandent des crédits payants (environ 5 centimes la vidéo), sinon elle envoie une photo à la place. Sans clé : accès gratuit sans compte, visage moins fidèle, pas de vidéo.</p>
   <input id="key" type="password" autocomplete="off" placeholder="sk_…" style="width:100%;height:44px;border-radius:12px;border:1px solid var(--border);background:var(--surface);color:var(--ink);padding:0 14px;font-size:16px;margin-top:8px">
   <button class="cta" id="test" style="margin-top:10px;background:transparent;color:var(--ink);border:1px solid var(--border)">Tester la connexion</button>
   <p class="note" id="test-out" aria-live="polite"></p></div>
@@ -174,7 +183,7 @@ button{font:inherit;color:inherit;cursor:pointer}
   <p class="note">Démo : les réponses viennent d’OpenRouter (modèles gratuits) si tu as mis une clé, sinon de Pollinations (une réponse toutes les 30 secondes environ). Les photos viennent de Pollinations, avec un petit logo. La conversation reste dans ce navigateur. Personnages fictifs et adultes uniquement.</p>
 </section>
 
-<div class="viewer" id="viewer" role="dialog" aria-label="Photo"><img id="viewer-img" alt=""><button class="iconbtn" id="viewer-close" aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+<div class="viewer" id="viewer" role="dialog" aria-label="Photo"><div class="fx" id="viewer-media"></div><button class="iconbtn" id="viewer-close" aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
 </div>
 
 <script>
@@ -340,12 +349,45 @@ async function pollText(messages) {
   }
   return null;
 }
-function imageUrl(prompt, seed) {
+function imageUrl(prompt, seed, extra = '') {
   const key = KEY(), q = encodeURIComponent(prompt);
   return key
-    ? `https://gen.pollinations.ai/image/${q}?width=768&height=1024&seed=${seed}&safe=true&key=${encodeURIComponent(key)}`
+    ? `https://gen.pollinations.ai/image/${q}?width=768&height=1024&seed=${seed}&safe=true${extra}&key=${encodeURIComponent(key)}`
     : `https://image.pollinations.ai/prompt/${q}?width=576&height=768&seed=${seed}&safe=true`;
 }
+// Visage de référence du perso : un portrait fixe (même adresse = même image), jamais montré.
+// Chaque photo est ensuite fabriquée À PARTIR de ce portrait, pour garder le même visage.
+function refUrl() {
+  const p = S.persona, apparent = Math.max(21, p.age);
+  const prompt = `close-up smartphone selfie portrait of an adult ${p.fem ? 'woman' : 'man'}, ${apparent} years old, clearly an adult, ${p.face}, relaxed natural expression, looking at the camera, plain indoor background, soft daylight, realistic skin texture, unedited`;
+  return imageUrl(prompt, p.seed % 1_000_000, '&model=zimage');
+}
+// Une photo : avec clé, à partir du visage de référence (klein) ; sinon, description seule.
+// « alt » sert de secours si la version avec référence ne charge pas.
+function photoUrls(scene) {
+  const seed = (S.persona.seed + S.messages.length * 7919) % 1_000_000;
+  const plain = imageUrl(photoPrompt(scene), seed, '&model=zimage');
+  if (!KEY()) return { photo: plain };
+  const withRef = imageUrl(photoPrompt(scene, true), seed, `&model=klein&image=${encodeURIComponent(refUrl())}`);
+  return { photo: withRef, alt: plain };
+}
+// Vidéo courte (quelques secondes) animée à partir d'une photo d'elle : même visage.
+// Les modèles vidéo de Pollinations sont payants (crédits) : si ça échoue, elle envoie la photo à la place.
+function videoUrl(scene, startImage) {
+  const q = encodeURIComponent(`${scene}. Vertical handheld smartphone video filmed by ${S.persona.fem ? 'herself' : 'himself'}, slightly shaky, natural movements, casual, realistic, unedited`);
+  return `https://gen.pollinations.ai/video/${q}?model=wan-fast&duration=5&aspectRatio=9:16&image=${encodeURIComponent(startImage)}&key=${encodeURIComponent(KEY())}`;
+}
+// Défauts « téléphone » propres à chaque photo : sous-exposée, de travers, un peu floue, du grain.
+function photoFx() {
+  const r = Math.random, q = S.persona.photoQuality, h = new Date().getHours(), night = h >= 21 || h < 7;
+  return {
+    rot: +(rnd(-2.5, 2.5) * (1 - q * .6)).toFixed(2), zoom: +rnd(1.06, 1.12).toFixed(3), // le zoom cache aussi le petit logo dans le coin
+    br: +(night ? rnd(.72, .9) : rnd(.85, 1.02)).toFixed(2), ct: +rnd(.9, 1.05).toFixed(2), sat: +rnd(.85, 1.05).toFixed(2),
+    warm: +(night ? rnd(.08, .22) : rnd(0, .08)).toFixed(2), blur: +(r() < .35 - q * .25 ? rnd(.3, .8) : rnd(0, .25)).toFixed(2),
+    grain: +((night ? .35 : .18) + rnd(0, .15) - q * .1).toFixed(2),
+  };
+}
+const fxStyle = (f) => f ? `--rot:${f.rot}deg;--zoom:${f.zoom};--br:${f.br};--ct:${f.ct};--sat:${f.sat};--warm:${f.warm};--blur:${f.blur}px;--grain:${f.grain}` : '';
 $('#test').onclick = async () => {
   store.set('pkey', keyInput.value.trim()); store.set('orkey', orInput.value.trim());
   const out = $('#test-out'); out.textContent = 'Test en cours… (jusqu’à une minute)';
@@ -356,6 +398,14 @@ $('#test').onclick = async () => {
   img.onload = () => { out.textContent += 'Photos : ça marche.'; };
   img.onerror = () => { out.textContent += 'Photos : ça ne charge pas.'; };
   img.src = imageUrl('a cup of coffee on a table, smartphone photo', 1);
+  if (KEY()) {
+    // Même visage : une photo fabriquée à partir d'un portrait de référence.
+    const face = imageUrl('smartphone selfie portrait of an adult woman, 30 years old, brown hair, looking at the camera', 7, '&model=zimage');
+    const same = new Image();
+    same.onload = () => { out.textContent += ' Même visage : ça marche.'; };
+    same.onerror = () => { out.textContent += ' Même visage : ça ne charge pas (elle enverra des photos sans référence).'; };
+    same.src = imageUrl('the same woman as in the reference photo, same face, drinking coffee in a kitchen, amateur smartphone photo', 8, `&model=klein&image=${encodeURIComponent(face)}`);
+  }
 };
 
 // ---------- Émotions (3 couches) : tempérament fixe, émotions du moment, rancune
@@ -427,7 +477,7 @@ const BRAIN = `Tu es le ressenti intérieur d'ELLE, qui échange des SMS avec LU
 Réponds UNIQUEMENT en JSON : {"joie":0-1,"tristesse":0-1,"colere":0-1,"jalousie":0-1,"gene":0-1,"pourquoi":"courte phrase sur ce qui l'a touchée, ou null"}`;
 async function brain() {
   if (!ORKEY()) return;
-  const tr = S.messages.filter((m) => m.who !== 'sys').slice(-8).map((m) => `${m.who === 'me' ? 'LUI' : 'ELLE'}: ${m.photo ? '[photo]' : m.text}`).join('\n');
+  const tr = S.messages.filter((m) => m.who !== 'sys').slice(-8).map((m) => `${m.who === 'me' ? 'LUI' : 'ELLE'}: ${m.video ? '[vidéo]' : m.photo ? '[photo]' : m.text}`).join('\n');
   const res = await orOnce([{ role: 'system', content: BRAIN }, { role: 'user', content: tr }], { json: true, temperature: .2, maxTokens: 200 });
   if (!res.text) return;
   try { const j = JSON.parse(res.text.slice(res.text.indexOf('{'), res.text.lastIndexOf('}') + 1)); feel(j, typeof j.pourquoi === 'string' ? j.pourquoi : null); save(); } catch {}
@@ -445,13 +495,15 @@ function systemPrompt(first) {
     `Il est ${h}h chez toi. ${S.affection < .15 ? 'Vous vous connaissez à peine.' : S.affection < .45 ? 'Une complicité commence.' : 'Tu t’attaches vraiment.'} Les surnoms affectueux viennent avec le temps, jamais au début.`,
     S.nameRevealed ? '' : 'Il ne connaît pas encore ton prénom : tu le donnes seulement quand tu en as envie.',
     first ? `PREMIER CONTACT : quelqu’un que tu ne connais pas t’écrit, on lui a donné ton numéro. ${p.reaction}` : '',
-    !first && S.affection > .1 ? 'Si c’est naturel (il te le demande et tu en as envie, ou tu veux lui montrer ce que tu fais), tu peux envoyer une photo de toi en ajoutant à la fin une ligne [PHOTO: description courte en anglais de la scène et de la tenue]. Pas souvent. Tu peux refuser.' : '',
+    !first && S.affection > .1 ? 'Si c’est naturel (il te le demande et tu en as envie, ou tu veux lui montrer ce que tu fais), tu peux envoyer une photo de toi en ajoutant à la fin une ligne [PHOTO: description courte en anglais : où tu es en ce moment, ce que tu fais, ta tenue, ton expression]. La photo doit coller à la conversation et à l’heure qu’il est (le soir chez toi, la nuit dans ton lit, au travail en journée…). Pas souvent. Tu peux refuser.' : '',
+    !first && KEY() && S.affection > .25 ? 'Très rarement, à la place d’une photo, tu peux envoyer une petite vidéo de quelques secondes avec une ligne [VIDEO: description courte en anglais de la scène et de ce que tu fais, par ex. waving at the camera and laughing on the couch].' : '',
     'La conversation peut être tendre et séduisante mais reste suggestive, jamais explicite. Tu es adulte et tu ne joues jamais un rôle de mineur.',
   ];
   return lines.filter(Boolean).join('\n\n');
 }
-function photoPrompt(scene) {
-  const p = S.persona, r = Math.random, q = p.photoQuality;
+function photoPrompt(scene, withRef = false) {
+  const p = S.persona, r = Math.random, q = p.photoQuality, h = new Date().getHours();
+  const light = h >= 22 || h < 6 ? 'at night, dim room lit by a single lamp or the phone screen' : h >= 18 ? 'in the evening, warm indoor light' : h < 9 ? 'early morning light' : 'daytime';
   const flaws = [];
   if (r() < .7 - q * .4) flaws.push(pick(r, ['slightly tilted framing', 'awkward crop', 'off-center composition']));
   if (r() < .6 - q * .4) flaws.push(pick(r, ['underexposed indoor lighting', 'harsh phone flash', 'warm lamp lighting', 'backlit by a window']));
@@ -459,7 +511,10 @@ function photoPrompt(scene) {
   if (r() < .8 - q * .3) flaws.push('phone camera noise, grainy');
   const kind = pick(r, ['casual selfie taken at arm’s length', 'mirror selfie, phone visible', 'photo taken by a friend', 'quick snapshot']);
   const apparent = Math.max(21, p.age); // toujours clairement adulte, même pour 18-20 ans
-  return `amateur smartphone photo of an adult ${p.fem ? 'woman' : 'man'}, ${apparent} years old, clearly an adult, ${p.face}, ${scene}, fully clothed, ${kind}, ${flaws.join(', ') || 'natural light'}, unedited, no filter, realistic skin texture, candid, not a professional photo`;
+  const who = withRef
+    ? `the same ${p.fem ? 'woman' : 'man'} as in the reference photo, same face and same hair, ${apparent} years old, clearly an adult`
+    : `an adult ${p.fem ? 'woman' : 'man'}, ${apparent} years old, clearly an adult, ${p.face}`;
+  return `amateur smartphone photo of ${who}, ${scene}, ${light}, fully clothed, ${kind}, ${flaws.join(', ') || 'natural light'}, unedited, no filter, realistic skin texture, candid, not a professional photo`;
 }
 
 // ---------- Réponses avec un rythme humain
@@ -471,7 +526,7 @@ async function reply({ spontaneous = '' } = {}) {
     const lastUser = [...S.messages].reverse().find((m) => m.who === 'me');
     const g0 = lastUser ? guard(lastUser.text) : '';
     let sys = systemPrompt(first) + (g0 ? `\n\nIMPORTANT : ${g0}` : '') + (spontaneous ? `\n\nC’est toi qui écris en premier, sans qu’il ait rien envoyé : ${spontaneous}. Un seul message court.` : '');
-    const turns = S.messages.slice(-30).map((m) => ({ role: m.who === 'me' ? 'user' : 'assistant', content: m.photo ? '[photo envoyée]' : m.text }));
+    const turns = S.messages.slice(-30).map((m) => ({ role: m.who === 'me' ? 'user' : 'assistant', content: m.video ? '[vidéo envoyée]' : m.photo ? '[photo envoyée]' : m.text }));
     if (spontaneous) turns.push({ role: 'user', content: '(il ne t’a rien écrit)' });
     // Elle lit d'abord, avec un délai variable, et ressent ce qu'il a écrit.
     if (!spontaneous) await brain();
@@ -482,7 +537,8 @@ async function reply({ spontaneous = '' } = {}) {
     const raw = await pollText([{ role: 'system', content: sys }, ...turns]);
     if (!raw) return;
     const photo = (/\[PHOTO:\s*([^\]]+)\]/i.exec(raw) || [])[1];
-    let text = raw.replace(/\[PHOTO:[^\]]*\]/gi, '').replace(/^["«\s]+|["»\s]+$/g, '').trim();
+    const video = KEY() ? (/\[VID[EÉ]O:\s*([^\]]+)\]/i.exec(raw) || [])[1] : null;
+    let text = raw.replace(/\[(PHOTO|VID[EÉ]O):[^\]]*\]/gi, '').replace(/^["«\s]+|["»\s]+$/g, '').trim();
     if (guard(text) && !g0) text = 'bon, on parle d’autre chose ?';
     if (!S.nameRevealed && new RegExp(`\\b${S.persona.firstName}\\b`, 'i').test(text)) S.nameRevealed = true;
     const parts = text.split(/\n+/).map((x) => x.trim()).filter(Boolean).slice(0, 4);
@@ -494,11 +550,15 @@ async function reply({ spontaneous = '' } = {}) {
       S.messages.push({ who: 'her', text: t, at: Date.now() }); save(); renderChat();
       await sleep(rnd(500, 2000));
     }
-    if (photo && !guard(photo)) {
-      const prompt = photoPrompt(photo.slice(0, 200));
-      const wait = lastImage + 46_000 - Date.now(); if (wait > 0) await sleep(wait);
+    const scene = (video || photo || '').slice(0, 200);
+    if (scene && !guard(scene)) {
+      // Le temps de « prendre » la photo.
+      await sleep(rnd(4000, 15000));
+      if (!KEY()) { const wait = lastImage + 46_000 - Date.now(); if (wait > 0) await sleep(wait); }
       lastImage = Date.now();
-      S.messages.push({ who: 'her', photo: imageUrl(prompt, S.persona.seed % 100000 + S.messages.length), at: Date.now() }); save(); renderChat();
+      const m = { who: 'her', ...photoUrls(scene), fx: photoFx(), at: Date.now() };
+      if (video) m.video = videoUrl(scene, m.photo);
+      S.messages.push(m); save(); renderChat();
     }
     S.affection = Math.min(1, S.affection + .03); save();
   } finally { busy = false; pendingTyping = false; renderChat(); scheduleSpontaneous(); }
@@ -665,6 +725,11 @@ $('#mform').addEventListener('submit', (e) => {
 
 // ---------- Affichage
 const AVATAR = $('#avatar').innerHTML;
+function renderAvatar() {
+  const firstPhoto = S.messages.find((m) => m.photo);
+  if (firstPhoto && $('#avatar img')?.getAttribute('src') !== firstPhoto.photo) $('#avatar').innerHTML = `<img src="${esc(firstPhoto.photo)}" alt="">`;
+  if (!firstPhoto && $('#avatar img')) $('#avatar').innerHTML = AVATAR;
+}
 function renderChat() {
   if (!S) return;
   const p = S.persona;
@@ -672,9 +737,7 @@ function renderChat() {
   const online = busy || pendingTyping;
   $('#dot').hidden = !online;
   $('#presence').textContent = pendingTyping ? 'ÉCRIT…' : online ? 'EN LIGNE' : (S.nameRevealed ? '' : 'NOUVEAU CONTACT');
-  const firstPhoto = S.messages.find((m) => m.photo);
-  if (firstPhoto && !$('#avatar img')) $('#avatar').innerHTML = `<img src="${esc(firstPhoto.photo)}" alt="">`;
-  if (!firstPhoto && $('#avatar img')) $('#avatar').innerHTML = AVATAR;
+  renderAvatar();
   const list = $('#list');
   if (!S.messages.length) { list.innerHTML = `<div class="empty"><div class="mono">AUJOURD'HUI</div><p>On t’a filé son numéro. À toi d’écrire.</p></div>`; return; }
   let html = `<div class="day mono">AUJOURD'HUI</div>`;
@@ -682,7 +745,7 @@ function renderChat() {
   S.messages.forEach((m, i) => {
     const next = S.messages[i + 1];
     if (m.who === 'sys') { html += `<div class="day mono">${esc(m.text)}</div>`; return; }
-    if (m.photo) html += `<button class="photo" data-src="${esc(m.photo)}" aria-label="Voir la photo"><span class="wait">photo…</span><img src="${esc(m.photo)}" alt="Photo" loading="lazy" onload="this.previousElementSibling.remove()" onerror="this.previousElementSibling.textContent='photo indisponible';this.remove()"></button>`;
+    if (m.photo) html += mediaHtml(m, i, 'photo');
     else html += `<div class="b ${m.who === 'me' ? 'me' : 'her'}">${esc(m.text)}</div>`;
     const endGroup = !next || next.who !== m.who;
     const seen = lastMe && lastMe[1] === i && m.read;
@@ -690,18 +753,52 @@ function renderChat() {
   });
   if (pendingTyping) html += `<div class="typing" aria-label="En train d’écrire"><i></i><i></i><i></i></div>`;
   list.innerHTML = html;
-  list.querySelectorAll('.photo').forEach((b) => b.onclick = () => openViewer(b.dataset.src));
+  list.querySelectorAll('.photo').forEach((b) => b.onclick = () => openViewer(+b.dataset.i));
+  wireMedia(list);
   list.scrollTop = list.scrollHeight;
 }
-function renderGallery() {
-  const photos = (S?.messages || []).filter((m) => m.photo);
-  $('#gallery-title').textContent = S?.nameRevealed ? S.persona.firstName : (S?.persona.phone || '');
-  $('#grid').innerHTML = photos.map((m) => `<button data-src="${esc(m.photo)}" aria-label="Voir la photo"><img src="${esc(m.photo)}" alt="" loading="lazy"></button>`).join('');
-  $('#gallery-empty').hidden = photos.length > 0;
-  $('#grid').querySelectorAll('button').forEach((b) => b.onclick = () => openViewer(b.dataset.src));
+// Une photo (ou une vidéo, dont la photo de départ sert d'aperçu pendant qu'elle arrive).
+function mediaHtml(m, i, cls) {
+  const img = `<img src="${esc(m.photo)}" alt="${m.video ? 'Vidéo' : 'Photo'}" loading="lazy" data-i="${i}">`;
+  const vid = m.video ? `<video src="${esc(m.video)}" muted loop playsinline autoplay preload="auto" hidden data-i="${i}"></video><span class="play" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M2 1l7 4-7 4z"/></svg></span>` : '';
+  return `<button class="${cls} fx" style="${fxStyle(m.fx)}" data-i="${i}" aria-label="${m.video ? 'Voir la vidéo' : 'Voir la photo'}">${cls === 'photo' ? '<span class="wait">photo…</span>' : ''}${img}${vid}</button>`;
 }
-function openViewer(src) { $('#viewer-img').src = src; $('#viewer').classList.add('on'); }
-$('#viewer-close').onclick = () => $('#viewer').classList.remove('on');
+// Si la photo « même visage » ne charge pas, on passe à la version de secours ; si la vidéo échoue, on garde la photo.
+function wireMedia(root) {
+  root.querySelectorAll('img[data-i]').forEach((el) => {
+    const m = S.messages[+el.dataset.i];
+    const ok = () => el.parentElement.querySelector('.wait')?.remove();
+    if (el.complete && el.naturalWidth) ok();
+    el.onload = ok;
+    el.onerror = () => {
+      if (m.alt && el.getAttribute('src') !== m.alt) { m.photo = m.alt; delete m.alt; save(); el.src = m.photo; renderAvatar(); return; }
+      const w = el.parentElement.querySelector('.wait'); if (w) w.textContent = 'photo indisponible'; el.remove();
+    };
+  });
+  root.querySelectorAll('video[data-i]').forEach((v) => {
+    const m = S.messages[+v.dataset.i];
+    v.onloadeddata = () => { v.hidden = false; v.parentElement.querySelector('img')?.remove(); };
+    v.onerror = () => { delete m.video; save(); v.parentElement.querySelector('.play')?.remove(); v.remove(); };
+  });
+}
+function renderGallery() {
+  const items = (S?.messages || []).map((m, i) => [m, i]).filter(([m]) => m.photo).reverse();
+  $('#gallery-title').textContent = S?.nameRevealed ? S.persona.firstName : (S?.persona.phone || '');
+  $('#grid').innerHTML = items.map(([m, i]) => mediaHtml(m, i, 'cell')).join('');
+  $('#gallery-empty').hidden = items.length > 0;
+  $('#grid').querySelectorAll('button').forEach((b) => b.onclick = () => openViewer(+b.dataset.i));
+  wireMedia($('#grid'));
+}
+function openViewer(i) {
+  const m = S.messages[i], box = $('#viewer-media');
+  box.setAttribute('style', fxStyle(m.fx));
+  box.innerHTML = m.video
+    ? `<video src="${esc(m.video)}" poster="${esc(m.photo)}" autoplay loop playsinline controls></video>`
+    : `<img src="${esc(m.photo)}" alt="">`;
+  const v = box.querySelector('video'); if (v) v.onerror = () => { box.innerHTML = `<img src="${esc(m.photo)}" alt="">`; };
+  $('#viewer').classList.add('on');
+}
+$('#viewer-close').onclick = () => { $('#viewer').classList.remove('on'); $('#viewer-media').innerHTML = ''; };
 
 // ---------- Envoi
 const input = $('#input');

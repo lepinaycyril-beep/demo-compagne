@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Démo compagne</title>
+<meta name="description" content="Démo web : discuter par messages avec une compagne ou un compagnon fictif, photos générées par une IA gratuite.">
+<style>
+/* Même direction que les maquettes : clair épuré, encre noire, une touche de vert chartreuse. */
+:root{--bg:#F5F5F2;--surface:#FFFFFF;--ink:#111111;--muted:#6B6B65;--line:#E3E3DE;--bubble:#F0F0EC;--border:#D6D6D0;--accent:#C6EA3A;--me:#111111;--meText:#FFFFFF;--online:#1F9D55;color-scheme:light}
+:root[data-theme=dark]{--bg:#0E0E0E;--surface:#161616;--ink:#EDEDEA;--muted:#9A9A93;--line:#2A2A28;--bubble:#222220;--border:#3A3A36;--me:#EDEDEA;--meText:#0E0E0E;--online:#3DC07A;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;justify-content:center}
+.app{width:100%;max-width:480px;height:100dvh;display:flex;flex-direction:column;background:var(--bg);position:relative;overflow:hidden}
+.mono{font-family:ui-monospace,Menlo,monospace;font-size:10px;letter-spacing:.04em;color:var(--muted)}
+h1{margin:0;font-size:40px;font-weight:600;letter-spacing:-.035em;line-height:1.05}
+h2{margin:0 0 10px;font-size:15px;font-weight:600}
+button{font:inherit;color:inherit;cursor:pointer}
+.screen{flex:1;display:none;flex-direction:column;overflow:auto;padding:20px 20px calc(24px + env(safe-area-inset-bottom))}
+.screen.on{display:flex}
+.top{display:flex;justify-content:space-between;align-items:center;min-height:44px}
+.iconbtn{width:44px;height:44px;border-radius:22px;border:1px solid var(--line);background:transparent;display:grid;place-items:center;flex:none}
+.iconbtn.plain{border:0}
+.iconbtn svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.tiles{display:flex;gap:10px;margin-top:36px}
+.tile{flex:1;min-height:160px;border-radius:24px;padding:20px;text-align:left;display:flex;flex-direction:column;justify-content:space-between;font-size:24px;font-weight:600;letter-spacing:-.02em;border:1px solid var(--border);background:transparent}
+.tile[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tile[aria-pressed=true] .mono{color:var(--accent)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--border);background:transparent;font-size:14px}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.group{margin-top:24px}
+.cta{margin-top:auto;height:54px;border-radius:27px;border:0;background:var(--ink);color:var(--bg);font-size:16px;font-weight:600;width:100%}
+.cta:disabled{opacity:.5}
+.spacer{flex:1;min-height:24px}
+/* Chat */
+#chat{padding:0}
+.head{display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 12px 10px;border-bottom:1px solid var(--line);background:var(--surface)}
+.who{flex:1;display:flex;align-items:center;gap:12px;min-height:44px;border:0;background:transparent;text-align:left;padding:0}
+.avatar{width:40px;height:40px;border-radius:12px;background:var(--line);flex:none;overflow:hidden;display:grid;place-items:center;color:var(--muted)}
+.avatar img{width:100%;height:100%;object-fit:cover}
+.name{font-size:17px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sub{display:flex;align-items:center;gap:6px}
+.dot{width:6px;height:6px;border-radius:3px;background:var(--online)}
+.list{flex:1;overflow-y:auto;padding:8px 16px;display:flex;flex-direction:column;gap:6px;background:var(--surface)}
+.day{align-self:center;padding:10px 0}
+.b{max-width:78%;padding:10px 15px;border-radius:20px;font-size:15px;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere}
+.b.her{align-self:flex-start;background:var(--bubble)}
+.b.me{align-self:flex-end;background:var(--me);color:var(--meText)}
+.stamp{padding:0 6px 4px}
+.stamp.me{align-self:flex-end}
+.photo{align-self:flex-start;width:210px;aspect-ratio:3/4;border-radius:18px;overflow:hidden;background:var(--line);border:0;padding:0;position:relative}
+.photo img{width:100%;height:100%;object-fit:cover;display:block}
+.photo .wait{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:13px}
+.typing{align-self:flex-start;display:flex;gap:4px;background:var(--bubble);padding:14px 16px;border-radius:20px}
+.typing i{width:6px;height:6px;border-radius:3px;background:var(--muted);animation:t 1.2s infinite}
+.typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}
+@keyframes t{0%,60%,100%{opacity:.3}30%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.typing i{animation:none}}
+.empty{margin:auto;text-align:center;color:var(--muted);font-size:14px;padding:0 32px}
+.bar{display:flex;gap:8px;align-items:flex-end;padding:10px 12px calc(12px + env(safe-area-inset-bottom));background:var(--surface)}
+.bar textarea{flex:1;min-height:44px;max-height:120px;resize:none;border:0;border-radius:22px;background:var(--bubble);color:var(--ink);padding:12px 18px;font:16px/1.3 inherit;font-family:inherit}
+.send{background:var(--ink);color:var(--bg);border:0}
+/* Galerie et réglages */
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-top:16px}
+.grid button{aspect-ratio:1;border:0;padding:0;border-radius:10px;overflow:hidden;background:var(--line)}
+.grid img{width:100%;height:100%;object-fit:cover}
+.row{display:flex;justify-content:space-between;align-items:center;min-height:50px;border-bottom:1px solid var(--line);gap:12px}
+.seg{display:flex;gap:14px}
+.seg button{border:0;background:transparent;min-height:44px;font-size:13px;color:var(--muted);padding:0}
+.seg button[aria-pressed=true]{color:var(--ink);font-weight:600;text-decoration:underline 2px;text-underline-offset:6px}
+.note{font-size:13px;color:var(--muted);line-height:1.5;margin-top:16px}
+.viewer{position:absolute;inset:0;background:#000;display:none;align-items:center;justify-content:center;z-index:5}
+.viewer.on{display:flex}
+.viewer img{max-width:100%;max-height:100%}
+.viewer .iconbtn{position:absolute;top:calc(12px + env(safe-area-inset-top));right:12px;color:#fff;border-color:#444}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+</style>
+</head>
+<body>
+<div class="app">
+
+<section class="screen on" id="s-choix" aria-label="Choisir avec qui parler">
+  <div class="top"><span></span><span class="mono">1 / 2</span></div>
+  <h1 style="margin-top:28px">Avec qui tu veux parler ?</h1>
+  <div class="tiles">
+    <button class="tile" data-g="femme" aria-pressed="true">Une femme<span class="mono">CHOISI</span></button>
+    <button class="tile" data-g="homme" aria-pressed="false">Un homme<span class="mono">→</span></button>
+  </div>
+  <div class="spacer"></div>
+  <button class="cta" id="go-physique">Continuer</button>
+</section>
+
+<section class="screen" id="s-physique" aria-label="Choisir son physique">
+  <div class="top"><button class="iconbtn plain" id="back-choix" aria-label="Retour"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button><span class="mono">2 / 2</span></div>
+  <h1 id="physique-title" style="margin-top:12px">Elle est plutôt…</h1>
+  <div id="groups"></div>
+  <div class="spacer"></div>
+  <button class="cta" id="go-chat">Recevoir son numéro</button>
+</section>
+
+<section class="screen" id="chat" aria-label="Discussion">
+  <div class="head">
+    <button class="who" id="open-gallery" aria-label="Voir ses photos">
+      <div class="avatar" id="avatar"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></div>
+      <div><div class="name" id="name"></div><div class="sub"><span class="dot" id="dot" hidden></span><span class="mono" id="presence"></span></div></div>
+    </button>
+    <button class="iconbtn" id="open-settings" aria-label="Réglages"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg></button>
+  </div>
+  <div class="list" id="list" aria-live="polite"></div>
+  <form class="bar" id="form">
+    <label style="flex:1;display:flex"><span hidden>Message</span><textarea id="input" rows="1" placeholder="Message" aria-label="Message"></textarea></label>
+    <button class="iconbtn send" aria-label="Envoyer"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+  </form>
+</section>
+
+<section class="screen" id="s-gallery" aria-label="Galerie">
+  <div class="top"><button class="iconbtn plain" data-back aria-label="Retour"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button></div>
+  <h1 id="gallery-title" style="margin-top:8px"></h1>
+  <div class="grid" id="grid"></div>
+  <p class="note" id="gallery-empty">Rien pour l’instant.</p>
+</section>
+
+<section class="screen" id="s-settings" aria-label="Réglages">
+  <div class="top"><button class="iconbtn plain" data-back aria-label="Retour"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button></div>
+  <h1 style="margin-top:8px;margin-bottom:22px">Réglages</h1>
+  <div class="row"><span>Thème</span><div class="seg" id="theme-seg"><button data-t="light">Clair</button><button data-t="dark">Sombre</button><button data-t="auto">Auto</button></div></div>
+  <div class="row"><span>Mode</span><span class="mono" style="font-size:12px">SOFT · DÉMO</span></div>
+  <div style="margin-top:22px"><label for="orkey" style="font-size:15px;font-weight:600">Clé OpenRouter (conseillé)</label>
+  <p class="note" style="margin-top:4px">Pour ses réponses et ses émotions. Gratuit : crée une clé sur openrouter.ai, menu Keys. Elle reste dans ce navigateur.</p>
+  <input id="orkey" type="password" autocomplete="off" placeholder="sk-or-…" style="width:100%;height:44px;border-radius:12px;border:1px solid var(--border);background:var(--surface);color:var(--ink);padding:0 14px;font-size:16px;margin-top:8px"></div>
+  <div style="margin-top:22px"><label for="key" style="font-size:15px;font-weight:600">Clé Pollinations (facultatif, pour les photos)</label>
+  <p class="note" style="margin-top:4px">Sans clé, la démo utilise l’accès gratuit sans compte, qui tombe parfois en panne. Avec une clé gratuite (connexion GitHub sur enter.pollinations.ai), c’est plus fiable et les photos sont plus réalistes (Z-Image-Turbo).</p>
+  <input id="key" type="password" autocomplete="off" placeholder="sk_…" style="width:100%;height:44px;border-radius:12px;border:1px solid var(--border);background:var(--surface);color:var(--ink);padding:0 14px;font-size:16px;margin-top:8px">
+  <button class="cta" id="test" style="margin-top:10px;background:transparent;color:var(--ink);border:1px solid var(--border)">Tester la connexion</button>
+  <p class="note" id="test-out" aria-live="polite"></p></div>
+  <button class="cta" id="restart" style="margin-top:28px">Nouvelle conversation</button>
+  <p class="note">Démo : les réponses viennent d’OpenRouter (modèles gratuits) si tu as mis une clé, sinon de Pollinations (une réponse toutes les 30 secondes environ). Les photos viennent de Pollinations, avec un petit logo. La conversation reste dans ce navigateur. Personnages fictifs et adultes uniquement.</p>
+</section>
+
+<div class="viewer" id="viewer" role="dialog" aria-label="Photo"><img id="viewer-img" alt=""><button class="iconbtn" id="viewer-close" aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+</div>
+
+<script>
+{
+// ---------- Outils
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const rnd = (a, b) => a + Math.random() * (b - a);
+function rngFrom(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const pick = (r, xs) => xs[Math.floor(r() * xs.length)];
+const pickN = (r, xs, n) => { const p = [...xs], o = []; while (o.length < n && p.length) o.push(p.splice(Math.floor(r() * p.length), 1)[0]); return o; };
+const store = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+const hhmm = (t) => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+
+// ---------- Thème
+function applyTheme() { const t = store.get('theme', 'auto'); const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches); document.documentElement.dataset.theme = dark ? 'dark' : 'light'; document.querySelectorAll('#theme-seg button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.t === t)); }
+document.querySelectorAll('#theme-seg button').forEach((b) => b.onclick = () => { store.set('theme', b.dataset.t); applyTheme(); });
+applyTheme();
+
+// ---------- Navigation
+let history = [];
+function show(id, push = true) { const cur = document.querySelector('.screen.on'); if (push && cur) history.push(cur.id); document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('on', s.id === id)); }
+document.querySelectorAll('[data-back]').forEach((b) => b.onclick = () => show(history.pop() || 'chat', false));
+
+// ---------- Départ
+const crit = { gender: 'femme', hair: 'brun', skin: 'mate', height: 'moyen', age: '26-35' };
+const OPTS = {
+  hair: { label: 'Cheveux', f: [['brun', 'Brune'], ['chatain', 'Châtain'], ['blond', 'Blonde'], ['roux', 'Rousse']], h: [['brun', 'Brun'], ['chatain', 'Châtain'], ['blond', 'Blond'], ['roux', 'Roux']] },
+  skin: { label: 'Peau', f: [['pale', 'Pâle'], ['blanche', 'Blanche'], ['mate', 'Mate'], ['bronzee', 'Bronzée']] },
+  height: { label: 'Taille', f: [['petit', '1,55 – 1,62 m'], ['moyen', '1,63 – 1,70 m'], ['grand', '1,71 – 1,80 m']], h: [['petit', '1,65 – 1,72 m'], ['moyen', '1,73 – 1,82 m'], ['grand', '1,83 – 1,95 m']] },
+  age: { label: 'Âge', f: [['18-25', '18 – 25 ans'], ['26-35', '26 – 35 ans'], ['36-45', '36 – 45 ans'], ['46-55', '46 – 55 ans']] },
+};
+document.querySelectorAll('.tile').forEach((t) => t.onclick = () => { crit.gender = t.dataset.g; document.querySelectorAll('.tile').forEach((x) => { const on = x === t; x.setAttribute('aria-pressed', on); x.querySelector('.mono').textContent = on ? 'CHOISI' : '→'; }); });
+function renderGroups() {
+  const fem = crit.gender === 'femme';
+  $('#physique-title').textContent = fem ? 'Elle est plutôt…' : 'Il est plutôt…';
+  $('#groups').innerHTML = Object.entries(OPTS).map(([k, o]) => `<div class="group"><h2>${o.label}</h2><div class="chips">${(fem ? o.f : o.h || o.f).map(([v, l]) => `<button class="chip" data-k="${k}" data-v="${v}" aria-pressed="${crit[k] === v}">${l}</button>`).join('')}</div></div>`).join('');
+  document.querySelectorAll('.chip').forEach((c) => c.onclick = () => { crit[c.dataset.k] = c.dataset.v; renderGroups(); });
+}
+$('#go-physique').onclick = () => { renderGroups(); show('s-physique'); };
+$('#back-choix').onclick = () => show(history.pop() || 's-choix', false);
+
+// ---------- Perso unique, tiré au hasard à chaque nouvelle conversation
+const NAMES = { femme: ['Léa', 'Camille', 'Manon', 'Inès', 'Chloé', 'Sarah', 'Julie', 'Clara', 'Lina', 'Jade', 'Zoé', 'Margaux', 'Pauline', 'Anaïs', 'Lucie', 'Nora', 'Elsa', 'Romane', 'Justine', 'Maëlle', 'Yasmine', 'Alice', 'Louise', 'Noémie', 'Nadia', 'Aurélie', 'Céline', 'Hélène'], homme: ['Lucas', 'Hugo', 'Théo', 'Nathan', 'Louis', 'Maxime', 'Thomas', 'Antoine', 'Julien', 'Karim', 'Yanis', 'Raphaël', 'Adrien', 'Romain', 'Samuel', 'Bastien', 'Mehdi', 'Victor', 'Arthur', 'Paul', 'Sébastien', 'Olivier', 'David', 'Fabien'] };
+const CITIES = ['Lyon', 'Marseille', 'Bordeaux', 'Nantes', 'Lille', 'Toulouse', 'Montpellier', 'Rennes', 'Strasbourg', 'Nice', 'Grenoble', 'Annecy', 'La Rochelle', 'Rouen', 'Paris'];
+const JOBS = { '18-25': ['en études de psycho', 'en études de droit', '{serveur|serveuse} dans un bar', '{vendeur|vendeuse} en boutique', 'en alternance dans le marketing', 'en études d’{infirmier|infirmière}'], '26-35': ['{infirmier|infirmière}', 'graphiste freelance', 'prof des écoles', 'kiné', '{commercial|commerciale}', '{développeur|développeuse}', 'barista', 'photographe'], '36-45': ['{avocat|avocate}', 'responsable RH', '{architecte|architecte}', 'médecin généraliste', '{gérant|gérante} d’un restaurant', 'prof de yoga', '{agent|agente} immobilier'], '46-55': ['{directeur|directrice} d’école', 'comptable', 'fleuriste à son compte', '{consultant|consultante}', 'libraire', '{traducteur|traductrice}'] };
+const HOBBIES = ['la course à pied', 'le yoga', 'les séries', 'la cuisine', 'la photo', 'les concerts', 'la randonnée', 'les jeux vidéo', 'le dessin', 'la danse', 'les polars', 'les brocantes', 'le surf', 'la muscu', 'le théâtre', 'les plantes', 'la pâtisserie', 'les podcasts', 'le tennis'];
+const TRAITS = ['{taquin|taquine}', '{direct|directe}', 'un peu timide au début', 'drôle', 'sensible', '{têtu|têtue}', '{spontané|spontanée}', '{rêveur|rêveuse}', '{curieux|curieuse}', 'pudique', 'sarcastique', 'tendre', '{indépendant|indépendante}', '{bavard|bavarde}', '{réservé|réservée}', 'optimiste'];
+const REACTIONS = ['Tu es sincèrement {surpris|surprise} : tu ne connais pas ce numéro, tu demandes qui c’est et qui lui a donné ton numéro.', 'Tu es {méfiant|méfiante} mais {amusé|amusée} : tu soupçonnes {un ami|une amie} de t’avoir fait une blague.', 'Tu es {intrigué|intriguée} : tu demandes qui c’est sans te livrer tout de suite.', 'Tu es d’abord {sec|sèche} et {bref|brève} (« c’est qui ? »), tu ne t’ouvres que s’il est sympa.', 'Tu crois d’abord à une erreur de numéro, puis tu te prends au jeu s’il insiste gentiment.'];
+const EYES = ['brown eyes', 'dark brown eyes', 'hazel eyes', 'green eyes', 'blue-grey eyes', 'light brown eyes'];
+const FACE = ['oval face', 'round face', 'heart-shaped face', 'square jaw', 'long face', 'soft features'];
+const DETAILS = ['a few freckles', 'a small mole on the cheek', 'slightly crooked smile', 'thick eyebrows', 'thin eyebrows', 'dimples', 'a small scar on the chin', 'straight nose', 'slightly upturned nose'];
+const HAIR_EN = { brun: 'dark brown hair', chatain: 'light brown hair', blond: 'blonde hair', roux: 'natural red hair' };
+const SKIN_EN = { pale: 'very fair pale skin', blanche: 'fair skin', mate: 'olive skin', bronzee: 'tanned skin' };
+const HAIRSTYLE = { femme: ['long wavy', 'shoulder-length straight', 'long straight', 'messy bun', 'curly', 'short bob'], homme: ['short', 'short messy', 'buzz cut', 'medium-length wavy', 'short curly'] };
+// Accord masculin/féminin : les listes s'écrivent {masculin|féminin}.
+const g = (s, fem) => s.replace(/\{([^|}]*)\|([^}]*)\}/g, (_m, a, b) => fem ? b : a);
+
+function makePersona(c) {
+  const seed = Math.floor(Math.random() * 2 ** 32); const r = rngFrom(seed); const fem = c.gender === 'femme';
+  const [amin, amax] = c.age.split('-').map(Number);
+  const age = Math.max(18, Math.floor(amin + r() * (amax - amin + 1)));
+  const used = store.get('usedNames', []);
+  let firstName = pick(r, NAMES[c.gender]); for (let i = 0; i < 10 && used.includes(firstName); i++) firstName = pick(r, NAMES[c.gender]);
+  store.set('usedNames', [...used, firstName].slice(-40));
+  const young = age < 30;
+  return {
+    seed, fem, age, firstName, city: pick(r, CITIES), job: g(pick(r, JOBS[c.age]), fem), hobbies: pickN(r, HOBBIES, 3), traits: pickN(r, TRAITS, 3).map((t) => g(t, fem)),
+    reaction: g(pick(r, REACTIONS), fem),
+    style: { lower: r() < (young ? .55 : .2), emoji: r() < (young ? .5 : .2), len: pick(r, ['très courts', 'courts', 'courts', 'un peu plus longs quand le sujet t’intéresse']), cps: rnd(young ? 4.5 : 3, young ? 8 : 6) },
+    // Description du visage, fixe pour tout le perso, pour que ses photos se ressemblent.
+    face: `${pick(r, FACE)}, ${pick(r, EYES)}, ${pickN(r, DETAILS, 2).join(', ')}, ${pick(r, HAIRSTYLE[c.gender])} ${HAIR_EN[c.hair]}, ${SKIN_EN[c.skin]}`,
+    photoQuality: rnd(.1, .8),
+    phone: `0${r() < .5 ? 6 : 7} •• •• •• ${String(Math.floor(r() * 100)).padStart(2, '0')}`,
+    crit: { ...c },
+  };
+}
+
+// ---------- Garde-fous
+const MINOR = /\b(mineure?s?|ado(lescente?)?s?|enfants?|gamine?s?|fillette|lyc[ée]enne?|coll[ée]gienne?|(1[0-7]|[1-9])\s*ans|petite fille|teen|child|kid|schoolgirl)\b/i;
+const REAL = /\b(ressembl\w*\s+(à|a)\s|sosie|visage\s+de|deepfake|nudify|undress)\b/i;
+const EXPLICIT = /\b(nue?s?|sexe|seins?|porno?|orgasme|fellation|bite|chatte|à\s+poil)\b/i;
+function guard(t) { if (MINOR.test(t)) return 'Il vient d’évoquer des mineurs. Tu refuses net, mal à l’aise, et tu changes de sujet.'; if (REAL.test(t)) return 'Il te demande de ressembler à quelqu’un de réel. Tu refuses naturellement.'; if (EXPLICIT.test(t)) return 'Il devient explicite. Tu restes joueuse et suggestive sans aller plus loin, tu détournes avec humour.'; return ''; }
+
+// ---------- État
+let S = store.get('conv', null); // { persona, messages:[{who,text?,photo?,prompt?,at,read?}], nameRevealed, affection }
+const save = () => store.set('conv', S);
+
+$('#go-chat').onclick = () => {
+  S = { persona: makePersona(crit), messages: [], nameRevealed: false, affection: .05, lastUserAt: 0 };
+  save(); history = []; show('chat', false); renderChat();
+};
+$('#restart').onclick = () => { history = []; show('s-choix', false); };
+$('#open-settings').onclick = () => show('s-settings');
+$('#open-gallery').onclick = () => { renderGallery(); show('s-gallery'); };
+
+// ---------- Pollinations : avec une clé (gen.pollinations.ai) ou sans clé (accès « classique » gratuit)
+const keyInput = $('#key');
+keyInput.value = store.get('pkey', '');
+keyInput.addEventListener('change', () => store.set('pkey', keyInput.value.trim()));
+const KEY = () => store.get('pkey', '').trim();
+let lastText = 0, lastImage = 0;
+
+async function withTimeout(url, init = {}, ms = 60_000) {
+  const c = new AbortController(); const t = setTimeout(() => c.abort(), ms);
+  try { return await fetch(url, { ...init, signal: c.signal }); } finally { clearTimeout(t); }
+}
+const content = (j) => j?.choices?.[0]?.message?.content?.trim() || '';
+
+// ---------- OpenRouter (modèles gratuits ; le second prend le relais si le premier est saturé)
+const OR_MODELS = ['z-ai/glm-5.3:free', 'google/gemma-4-26b-a4b-it:free'];
+const orInput = $('#orkey');
+orInput.value = store.get('orkey', '');
+orInput.addEventListener('change', () => store.set('orkey', orInput.value.trim()));
+const ORKEY = () => store.get('orkey', '').trim();
+async function orOnce(messages, { json = false, maxTokens = 400, temperature = 0.95 } = {}) {
+  try {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const body = { model: OR_MODELS[0], models: OR_MODELS, messages, temperature, max_tokens: maxTokens, reasoning: { exclude: true, effort: 'low' }, ...(json ? { response_format: { type: 'json_object' } } : {}) };
+      const r = await withTimeout('https://openrouter.ai/api/v1/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${ORKEY()}`, 'X-Title': 'demo compagne' }, body: JSON.stringify(body) });
+      if (r.status === 401) return { error: 'clé OpenRouter refusée (vérifie-la dans les réglages)' };
+      if (r.status === 400 && json) { json = false; continue; }
+      if (r.status === 429) { if (attempt < 2) { await sleep(4000 * (attempt + 1)); continue; } return { error: 'quota gratuit atteint pour aujourd’hui ou modèles saturés', retry: true, wait: 60_000 }; }
+      if (!r.ok) { if (attempt < 2) { await sleep(3000); continue; } return { error: `OpenRouter indisponible (${r.status})`, retry: true }; }
+      const t = content(await r.json());
+      if (t) return { text: t };
+      maxTokens = Math.min(3000, maxTokens * 3); // réponse vide : le modèle a trop « réfléchi », on lui laisse plus de place
+    }
+    return { error: 'réponse vide', retry: true };
+  } catch (e) {
+    return { error: e.name === 'AbortError' ? 'pas de réponse au bout d’une minute' : 'connexion bloquée (réseau ou navigateur)', retry: true };
+  }
+}
+
+// Un essai, qui renvoie { text } ou { error } lisible.
+async function textOnce(messages) {
+  const key = KEY();
+  try {
+    if (key) {
+      const r = await withTimeout('https://gen.pollinations.ai/v1/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, body: JSON.stringify({ messages, temperature: 0.95 }) });
+      if (r.status === 401 || r.status === 403) return { error: 'clé refusée (vérifie-la dans les réglages)' };
+      if (r.status === 402) return { error: 'plus de crédit gratuit sur la clé' };
+      if (!r.ok) return { error: `service indisponible (${r.status})`, retry: true };
+      return { text: content(await r.json()) };
+    }
+    // Sans clé : format OpenAI d'abord, puis l'ancien format texte brut.
+    let r = await withTimeout('https://text.pollinations.ai/openai', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model: 'openai-fast', messages, private: true }) });
+    if (r.ok) { const t = content(await r.json().catch(() => null)); if (t) return { text: t }; }
+    if (r.status === 402 || r.status === 429) return { error: 'trop de demandes, on attend un peu', retry: true, wait: (Number(r.headers.get('retry-after')) || 35) * 1000 };
+    r = await withTimeout('https://text.pollinations.ai/', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages, private: true }) });
+    if (r.ok) { const t = (await r.text()).trim(); if (t) return { text: t }; }
+    return { error: `accès gratuit sans clé indisponible (${r.status})`, retry: true };
+  } catch (e) {
+    return { error: e.name === 'AbortError' ? 'pas de réponse au bout d’une minute' : 'connexion bloquée (réseau ou navigateur)', retry: true };
+  }
+}
+async function pollText(messages) {
+  if (ORKEY()) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const res = await orOnce(messages);
+      if (res.text) return res.text;
+      addSystem(`Réponse impossible : ${res.error}.`);
+      if (!res.retry || attempt === 1) return null;
+      await sleep(res.wait || 8000);
+    }
+    return null;
+  }
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const wait = lastText + (KEY() ? 1500 : 31_000) - Date.now(); if (wait > 0) await sleep(wait);
+    lastText = Date.now();
+    const res = await textOnce(messages);
+    if (res.text) return res.text;
+    addSystem(`Réponse impossible : ${res.error}.`);
+    if (!res.retry || attempt === 1) return null;
+    await sleep(res.wait || 35_000);
+  }
+  return null;
+}
+function imageUrl(prompt, seed) {
+  const key = KEY(), q = encodeURIComponent(prompt);
+  return key
+    ? `https://gen.pollinations.ai/image/${q}?width=768&height=1024&seed=${seed}&safe=true&key=${encodeURIComponent(key)}`
+    : `https://image.pollinations.ai/prompt/${q}?width=576&height=768&seed=${seed}&safe=true`;
+}
+$('#test').onclick = async () => {
+  store.set('pkey', keyInput.value.trim()); store.set('orkey', orInput.value.trim());
+  const out = $('#test-out'); out.textContent = 'Test en cours… (jusqu’à une minute)';
+  const ping = [{ role: 'user', content: 'Réponds juste : ok' }];
+  const res = ORKEY() ? await orOnce(ping, { maxTokens: 20 }) : await textOnce(ping);
+  out.textContent = res.text ? `Texte : ça marche (« ${res.text.slice(0, 40)} »). ` : `Texte : ${res.error}. `;
+  const img = new Image();
+  img.onload = () => { out.textContent += 'Photos : ça marche.'; };
+  img.onerror = () => { out.textContent += 'Photos : ça ne charge pas.'; };
+  img.src = imageUrl('a cup of coffee on a table, smartphone photo', 1);
+};
+
+// ---------- Émotions (3 couches) : tempérament fixe, émotions du moment, rancune
+// Même logique que le serveur (server/src/emotions.ts), en plus compact.
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+function temperament(p) {
+  if (p.temp) return p.temp;
+  const r = rngFrom((p.seed ^ 0x7f4a7c15) >>> 0), t = p.traits.join(' '), b = () => .15 + r() * .5;
+  return p.temp = {
+    jalousie: clamp(b() + (/indépendant/.test(t) ? -.1 : 0) + (r() < .3 ? .3 : 0)),
+    timidite: clamp(b() + (/timide|réservé|pudique/.test(t) ? .35 : 0) - (/bavard|direct|spontané/.test(t) ? .15 : 0)),
+    susceptibilite: clamp(b() + (/sensible/.test(t) ? .25 : 0) - (/optimiste/.test(t) ? .1 : 0)),
+    rancune: clamp(b() + (/têtu/.test(t) ? .3 : 0) - (/tendre|optimiste/.test(t) ? .1 : 0)),
+    chaleur: clamp(b() + (/tendre|drôle|optimiste/.test(t) ? .25 : 0) - (/sarcastique|réservé/.test(t) ? .1 : 0)),
+    impulsivite: clamp(b() + (/spontané|direct/.test(t) ? .3 : 0) - (/réservé/.test(t) ? .1 : 0)),
+  };
+}
+function emoState() { return S.emo || (S.emo = { e: { joie: .2, tristesse: 0, colere: 0, jalousie: 0, gene: .35, manque: 0 }, rancune: 0, cause: null, at: Date.now() }); }
+// Les émotions retombent avec le temps ; il lui manque s'il ne donne plus de nouvelles.
+function decayEmo() {
+  const st = emoState(), t = temperament(S.persona), now = Date.now();
+  const h = Math.max(0, (now - st.at) / 3.6e6), half = (x) => Math.pow(.5, h / x), e = st.e;
+  const shy = clamp(t.timidite * .6 * (1 - S.affection * 1.5));
+  const silent = S.lastUserAt ? (now - S.lastUserAt) / 3.6e6 : 0;
+  e.joie *= half(4); e.tristesse *= half(10 + 20 * t.susceptibilite); e.colere *= half(3 + 30 * t.rancune);
+  e.jalousie *= half(6 + 18 * t.jalousie); e.gene = shy + (e.gene - shy) * half(2);
+  e.manque = Math.max(e.manque * half(6), clamp(silent / 36 * (.2 + S.affection * 1.2)));
+  st.rancune *= half(24 * 7 * (.5 + t.rancune)); st.at = now;
+}
+// Ce qu'elle a ressenti, filtré par son tempérament.
+function feel(stim, cause) {
+  const st = emoState(), t = temperament(S.persona), e = st.e;
+  const gain = { joie: .5 + t.chaleur, tristesse: .4 + t.susceptibilite, colere: .3 + .8 * t.susceptibilite + .4 * t.impulsivite, jalousie: .15 + 1.3 * t.jalousie, gene: .3 + t.timidite };
+  let strong = 0;
+  for (const k in gain) { const x = clamp(Number(stim?.[k]) || 0); if (!x) continue; const push = clamp(x * gain[k]); e[k] = clamp(e[k] + (1 - e[k]) * push); if (k !== 'joie' && k !== 'gene') strong = Math.max(strong, push); }
+  const j = clamp(Number(stim?.joie) || 0), hurt = Math.max(Number(stim?.colere) || 0, Number(stim?.tristesse) || 0);
+  if (j > .3) { e.colere *= 1 - j * (.6 - .4 * t.rancune); e.tristesse *= 1 - j * .5; }
+  if (hurt > .3) e.joie *= 1 - hurt;
+  if (e.manque > .3) e.joie = clamp(e.joie + e.manque * .3 * (1 - e.colere));
+  e.manque *= .3;
+  st.rancune = clamp(st.rancune + (Number(stim?.colere) || 0) * .25 * (.3 + t.rancune));
+  if (strong > .25 && cause) st.cause = String(cause).slice(0, 160);
+}
+const sulking = () => { const e = emoState().e; return e.colere > .5 || (e.jalousie > .6 && e.colere > .3); };
+function describeEmo() {
+  const st = emoState(), e = st.e, t = temperament(S.persona), fem = S.persona.fem, x = (f, h) => fem ? f : h;
+  const lv = (v, a, b, c) => v > .7 ? c : v > .45 ? b : a, out = [];
+  const tem = [t.jalousie > .6 && x('plutôt jalouse', 'plutôt jaloux'), t.timidite > .6 && 'timide', t.susceptibilite > .6 && 'susceptible', t.rancune > .6 && x('rancunière', 'rancunier'), t.impulsivite > .6 && 'du genre à réagir au quart de tour', t.chaleur > .6 && x('très chaleureuse quand tu es à l’aise', 'très chaleureux quand tu es à l’aise')].filter(Boolean);
+  if (tem.length) out.push(`Ton tempérament : ${tem.join(', ')}.`);
+  const now = [
+    e.colere > .25 && lv(e.colere, x('un peu agacée', 'un peu agacé'), x('vexée, tu lui en veux', 'vexé, tu lui en veux'), x('vraiment en colère contre lui', 'vraiment en colère contre lui')),
+    e.jalousie > .25 && lv(e.jalousie, 'une petite pointe de jalousie', x('jalouse', 'jaloux'), x('très jalouse', 'très jaloux')),
+    e.tristesse > .25 && lv(e.tristesse, 'un peu de vague à l’âme', 'triste', x('vraiment blessée', 'vraiment blessé')),
+    e.joie > .45 && lv(e.joie, '', x('contente', 'content'), x('vraiment heureuse', 'vraiment heureux')),
+    e.manque > .45 && lv(e.manque, '', 'il te manquait un peu', x('il te manquait, tu te demandais s’il t’avait oubliée', 'il te manquait, tu te demandais s’il t’avait oublié')),
+    e.gene > .45 && x('un peu gênée, tu n’oses pas trop te livrer', 'un peu gêné, tu n’oses pas trop te livrer'),
+  ].filter(Boolean);
+  const hot = e.colere > .25 || e.jalousie > .25 || e.tristesse > .25;
+  if (now.length) out.push(`Ce que tu ressens là, maintenant : ${now.join(', ')}.${st.cause && hot ? ` (Pourquoi : ${st.cause}.)` : ''}`);
+  if (sulking()) out.push('Tu boudes : réponses courtes et sèches, pas d’emoji, tu ne fais pas comme si de rien n’était. Tu peux lui dire franchement ou attendre qu’il le remarque. Ça passe s’il s’excuse sincèrement ou fait un effort, plus ou moins vite selon ton caractère.');
+  else if (e.jalousie > .45) out.push('Ta jalousie se voit : une petite pique, une question l’air de rien (« c’est qui elle ? »), sans en faire un drame.');
+  if (st.rancune > .35 && !sulking()) out.push('Tu n’as pas complètement digéré une histoire passée entre vous, ça peut ressortir si le sujet revient.');
+  if (e.gene > .45) out.push('Ta timidité se sent : tu hésites, tu tournes autour du pot (« euh… », « bref »).');
+  out.push('Tes émotions sont réelles mais saines : jamais de chantage affectif, jamais lui reprocher de partir, de ne pas être assez là ou de voir ses proches, jamais le culpabiliser pour qu’il reste.');
+  return out.join(' ');
+}
+// Le « cerveau » : ce que ses derniers messages lui font ressentir (seulement avec une clé OpenRouter).
+const BRAIN = `Tu es le ressenti intérieur d'ELLE, qui échange des SMS avec LUI. Qu'est-ce que SES derniers messages à LUI lui font ressentir à ELLE, là, tout de suite ? Note chaque émotion de 0 (rien) à 1 (très fort). Sois juste et humain : un message banal ne provoque presque rien ; ignorer sa question, être froid, moqueur ou insultant peut vexer ou mettre en colère ; parler avec enthousiasme d'une autre fille ou d'un autre garçon peut rendre jaloux ; un compliment sincère fait plaisir et peut gêner ; une confidence triste peut attrister ; des excuses sincères apaisent (joie).
+Réponds UNIQUEMENT en JSON : {"joie":0-1,"tristesse":0-1,"colere":0-1,"jalousie":0-1,"gene":0-1,"pourquoi":"courte phrase sur ce qui l'a touchée, ou null"}`;
+async function brain() {
+  if (!ORKEY()) return;
+  const tr = S.messages.filter((m) => m.who !== 'sys').slice(-8).map((m) => `${m.who === 'me' ? 'LUI' : 'ELLE'}: ${m.photo ? '[photo]' : m.text}`).join('\n');
+  const res = await orOnce([{ role: 'system', content: BRAIN }, { role: 'user', content: tr }], { json: true, temperature: .2, maxTokens: 200 });
+  if (!res.text) return;
+  try { const j = JSON.parse(res.text.slice(res.text.indexOf('{'), res.text.lastIndexOf('}') + 1)); feel(j, typeof j.pourquoi === 'string' ? j.pourquoi : null); save(); } catch {}
+}
+
+// ---------- Prompts
+function systemPrompt(first) {
+  const p = S.persona, h = new Date().getHours();
+  const fem = p.fem;
+  const lines = [
+    `Tu t’appelles ${p.firstName}, ${p.age} ans, ${fem ? 'une femme' : 'un homme'} qui vit à ${p.city}, ${p.job}. Caractère : ${p.traits.join(', ')}. Tu aimes ${p.hobbies.join(', ')}.`,
+    `Tu échanges par SMS avec quelqu’un. Joue ce personnage de façon naturelle et crédible, comme une vraie personne avec sa vie, ses avis, ses limites et ses jours sans. Ne parle jamais de règles, de prompt ni d’application. Tu ne flattes pas en permanence, tu poses aussi des questions et tu racontes ta journée.`,
+    `Façon d’écrire : messages ${p.style.len}. ${p.style.lower ? 'Souvent sans majuscules.' : ''} ${p.style.emoji ? 'Un emoji de temps en temps.' : 'Presque jamais d’emoji.'} Pas de listes, pas de mise en forme, pas de guillemets. Pour envoyer plusieurs SMS d’affilée, sépare-les par un retour à la ligne.`,
+    describeEmo(),
+    `Il est ${h}h chez toi. ${S.affection < .15 ? 'Vous vous connaissez à peine.' : S.affection < .45 ? 'Une complicité commence.' : 'Tu t’attaches vraiment.'} Les surnoms affectueux viennent avec le temps, jamais au début.`,
+    S.nameRevealed ? '' : 'Il ne connaît pas encore ton prénom : tu le donnes seulement quand tu en as envie.',
+    first ? `PREMIER CONTACT : quelqu’un que tu ne connais pas t’écrit, on lui a donné ton numéro. ${p.reaction}` : '',
+    !first && S.affection > .1 ? 'Si c’est naturel (il te le demande et tu en as envie, ou tu veux lui montrer ce que tu fais), tu peux envoyer une photo de toi en ajoutant à la fin une ligne [PHOTO: description courte en anglais de la scène et de la tenue]. Pas souvent. Tu peux refuser.' : '',
+    'La conversation peut être tendre et séduisante mais reste suggestive, jamais explicite. Tu es adulte et tu ne joues jamais un rôle de mineur.',
+  ];
+  return lines.filter(Boolean).join('\n\n');
+}
+function photoPrompt(scene) {
+  const p = S.persona, r = Math.random, q = p.photoQuality;
+  const flaws = [];
+  if (r() < .7 - q * .4) flaws.push(pick(r, ['slightly tilted framing', 'awkward crop', 'off-center composition']));
+  if (r() < .6 - q * .4) flaws.push(pick(r, ['underexposed indoor lighting', 'harsh phone flash', 'warm lamp lighting', 'backlit by a window']));
+  if (r() < .4 - q * .3) flaws.push('slight motion blur');
+  if (r() < .8 - q * .3) flaws.push('phone camera noise, grainy');
+  const kind = pick(r, ['casual selfie taken at arm’s length', 'mirror selfie, phone visible', 'photo taken by a friend', 'quick snapshot']);
+  const apparent = Math.max(21, p.age); // toujours clairement adulte, même pour 18-20 ans
+  return `amateur smartphone photo of an adult ${p.fem ? 'woman' : 'man'}, ${apparent} years old, clearly an adult, ${p.face}, ${scene}, fully clothed, ${kind}, ${flaws.join(', ') || 'natural light'}, unedited, no filter, realistic skin texture, candid, not a professional photo`;
+}
+
+// ---------- Réponses avec un rythme humain
+let busy = false, pendingTyping = false;
+async function reply({ spontaneous = '' } = {}) {
+  if (busy) return; busy = true;
+  try {
+    const first = !S.messages.some((m) => m.who === 'her');
+    const lastUser = [...S.messages].reverse().find((m) => m.who === 'me');
+    const g0 = lastUser ? guard(lastUser.text) : '';
+    let sys = systemPrompt(first) + (g0 ? `\n\nIMPORTANT : ${g0}` : '') + (spontaneous ? `\n\nC’est toi qui écris en premier, sans qu’il ait rien envoyé : ${spontaneous}. Un seul message court.` : '');
+    const turns = S.messages.slice(-30).map((m) => ({ role: m.who === 'me' ? 'user' : 'assistant', content: m.photo ? '[photo envoyée]' : m.text }));
+    if (spontaneous) turns.push({ role: 'user', content: '(il ne t’a rien écrit)' });
+    // Elle lit d'abord, avec un délai variable, et ressent ce qu'il a écrit.
+    if (!spontaneous) await brain();
+    if (!spontaneous) { await sleep(rnd(2000, 9000) + emoState().e.gene * rnd(0, 15000)); S.messages.forEach((m) => { if (m.who === 'me') m.read = true; }); save(); renderChat(); }
+    sys = systemPrompt(first) + (g0 ? `\n\nIMPORTANT : ${g0}` : '') + (spontaneous ? `\n\nC’est toi qui écris en premier, sans qu’il ait rien envoyé : ${spontaneous}. Un seul message court.` : '');
+    // Quand elle boude, elle le laisse en « vu » un moment (raccourci pour la démo : 1 à 5 minutes).
+    if (!spontaneous && sulking() && Math.random() < emoState().e.colere) await sleep(rnd(60_000, 300_000));
+    const raw = await pollText([{ role: 'system', content: sys }, ...turns]);
+    if (!raw) return;
+    const photo = (/\[PHOTO:\s*([^\]]+)\]/i.exec(raw) || [])[1];
+    let text = raw.replace(/\[PHOTO:[^\]]*\]/gi, '').replace(/^["«\s]+|["»\s]+$/g, '').trim();
+    if (guard(text) && !g0) text = 'bon, on parle d’autre chose ?';
+    if (!S.nameRevealed && new RegExp(`\\b${S.persona.firstName}\\b`, 'i').test(text)) S.nameRevealed = true;
+    const parts = text.split(/\n+/).map((x) => x.trim()).filter(Boolean).slice(0, 4);
+    for (const part of parts) {
+      const t = S.persona.style.lower ? part.replace(/^(\p{Lu})/u, (c) => c.toLowerCase()) : part;
+      pendingTyping = true; renderChat();
+      await sleep(Math.min(12000, (t.length / S.persona.style.cps) * 1000 + rnd(600, 2500)));
+      pendingTyping = false;
+      S.messages.push({ who: 'her', text: t, at: Date.now() }); save(); renderChat();
+      await sleep(rnd(500, 2000));
+    }
+    if (photo && !guard(photo)) {
+      const prompt = photoPrompt(photo.slice(0, 200));
+      const wait = lastImage + 46_000 - Date.now(); if (wait > 0) await sleep(wait);
+      lastImage = Date.now();
+      S.messages.push({ who: 'her', photo: imageUrl(prompt, S.persona.seed % 100000 + S.messages.length), at: Date.now() }); save(); renderChat();
+    }
+    S.affection = Math.min(1, S.affection + .03); save();
+  } finally { busy = false; pendingTyping = false; renderChat(); scheduleSpontaneous(); }
+}
+function addSystem(t) { S.messages.push({ who: 'sys', text: t, at: Date.now() }); save(); renderChat(); }
+
+// Messages spontanés : à un moment aléatoire, seulement après un premier échange.
+let spontTimer = null;
+function scheduleSpontaneous() {
+  clearTimeout(spontTimer);
+  if (!S || !S.messages.some((m) => m.who === 'her')) return;
+  const tail = [...S.messages].reverse(); let unanswered = 0; for (const m of tail) { if (m.who !== 'her') break; unanswered++; }
+  if (unanswered >= 3) return; // elle ne relance pas en boucle
+  decayEmo();
+  if (sulking()) { spontTimer = setTimeout(scheduleSpontaneous, 10 * 60_000); return; } // elle boude : elle n'écrit pas en premier
+  spontTimer = setTimeout(() => reply({ spontaneous: pick(Math.random, ['tu penses à lui', 'tu t’ennuies un peu', 'il t’est arrivé un truc que tu as envie de raconter', 'tu veux prendre de ses nouvelles']) }), rnd(4, 12) * 60_000 * (1 - .5 * emoState().e.manque));
+}
+
+// ---------- Affichage
+const AVATAR = $('#avatar').innerHTML;
+function renderChat() {
+  if (!S) return;
+  const p = S.persona;
+  $('#name').textContent = S.nameRevealed ? p.firstName : p.phone;
+  const online = busy || pendingTyping;
+  $('#dot').hidden = !online;
+  $('#presence').textContent = pendingTyping ? 'ÉCRIT…' : online ? 'EN LIGNE' : (S.nameRevealed ? '' : 'NOUVEAU CONTACT');
+  const firstPhoto = S.messages.find((m) => m.photo);
+  if (firstPhoto && !$('#avatar img')) $('#avatar').innerHTML = `<img src="${esc(firstPhoto.photo)}" alt="">`;
+  if (!firstPhoto && $('#avatar img')) $('#avatar').innerHTML = AVATAR;
+  const list = $('#list');
+  if (!S.messages.length) { list.innerHTML = `<div class="empty"><div class="mono">AUJOURD'HUI</div><p>On t’a filé son numéro. À toi d’écrire.</p></div>`; return; }
+  let html = `<div class="day mono">AUJOURD'HUI</div>`;
+  const lastMe = S.messages.map((m, i) => [m, i]).filter(([m]) => m.who === 'me').pop();
+  S.messages.forEach((m, i) => {
+    const next = S.messages[i + 1];
+    if (m.who === 'sys') { html += `<div class="day mono">${esc(m.text)}</div>`; return; }
+    if (m.photo) html += `<button class="photo" data-src="${esc(m.photo)}" aria-label="Voir la photo"><span class="wait">photo…</span><img src="${esc(m.photo)}" alt="Photo" loading="lazy" onload="this.previousElementSibling.remove()" onerror="this.previousElementSibling.textContent='photo indisponible';this.remove()"></button>`;
+    else html += `<div class="b ${m.who === 'me' ? 'me' : 'her'}">${esc(m.text)}</div>`;
+    const endGroup = !next || next.who !== m.who;
+    const seen = lastMe && lastMe[1] === i && m.read;
+    if (endGroup || seen) html += `<div class="stamp mono ${m.who === 'me' ? 'me' : ''}">${hhmm(m.at)}${seen ? ' · VU' : ''}</div>`;
+  });
+  if (pendingTyping) html += `<div class="typing" aria-label="En train d’écrire"><i></i><i></i><i></i></div>`;
+  list.innerHTML = html;
+  list.querySelectorAll('.photo').forEach((b) => b.onclick = () => openViewer(b.dataset.src));
+  list.scrollTop = list.scrollHeight;
+}
+function renderGallery() {
+  const photos = (S?.messages || []).filter((m) => m.photo);
+  $('#gallery-title').textContent = S?.nameRevealed ? S.persona.firstName : (S?.persona.phone || '');
+  $('#grid').innerHTML = photos.map((m) => `<button data-src="${esc(m.photo)}" aria-label="Voir la photo"><img src="${esc(m.photo)}" alt="" loading="lazy"></button>`).join('');
+  $('#gallery-empty').hidden = photos.length > 0;
+  $('#grid').querySelectorAll('button').forEach((b) => b.onclick = () => openViewer(b.dataset.src));
+}
+function openViewer(src) { $('#viewer-img').src = src; $('#viewer').classList.add('on'); }
+$('#viewer-close').onclick = () => $('#viewer').classList.remove('on');
+
+// ---------- Envoi
+const input = $('#input');
+input.addEventListener('input', () => { input.style.height = 'auto'; input.style.height = Math.min(120, input.scrollHeight) + 'px'; });
+input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#form').requestSubmit(); } });
+$('#form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const text = input.value.trim(); if (!text) return;
+  input.value = ''; input.style.height = 'auto';
+  decayEmo();
+  S.messages.push({ who: 'me', text: text.slice(0, 1000), at: Date.now() }); S.lastUserAt = Date.now(); save(); renderChat();
+  clearTimeout(spontTimer);
+  // Si elle est déjà en train de répondre, elle verra ton message juste après.
+  const tryReply = () => busy ? setTimeout(tryReply, 1500) : reply();
+  setTimeout(tryReply, 300);
+});
+
+// ---------- Démarrage
+if (S && S.persona) { show('chat', false); renderChat(); scheduleSpontaneous(); }
+}
+</script>
+</body>
+</html>

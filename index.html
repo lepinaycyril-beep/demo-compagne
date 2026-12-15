@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Démo compagne</title>
-<meta name="description" content="Démo web : discuter par messages avec une compagne ou un compagnon fictif, photos générées par une IA gratuite.">
+<meta name="description" content="Démo web : Max, un ami qui connaît tout le monde, te présente quelqu'un ; tu discutes ensuite par messages avec une compagne ou un compagnon fictif.">
 <style>
 /* Même direction que les maquettes : clair épuré, encre noire, une touche de vert chartreuse. */
 :root{--bg:#F5F5F2;--surface:#FFFFFF;--ink:#111111;--muted:#6B6B65;--line:#E3E3DE;--bubble:#F0F0EC;--border:#D6D6D0;--accent:#C6EA3A;--me:#111111;--meText:#FFFFFF;--online:#1F9D55;color-scheme:light}
@@ -71,6 +71,34 @@ button{font:inherit;color:inherit;cursor:pointer}
 .seg button{border:0;background:transparent;min-height:44px;font-size:13px;color:var(--muted);padding:0}
 .seg button[aria-pressed=true]{color:var(--ink);font-weight:600;text-decoration:underline 2px;text-underline-offset:6px}
 .note{font-size:13px;color:var(--muted);line-height:1.5;margin-top:16px}
+/* Accueil : l'immeuble la nuit */
+#s-accueil{padding:0;background:#222A3A;color:#F1EDE4;position:relative;overflow:hidden}
+#city{position:absolute;inset:0;width:100%;height:100%;transform-origin:50% 55%;transition:transform 1.6s cubic-bezier(.6,0,.3,1)}
+#s-accueil::after{content:'';position:absolute;inset:auto 0 0 0;height:62%;background:linear-gradient(to bottom,#11151f00,#11151fcc 38%,#11151ff2);pointer-events:none;transition:opacity .5s}
+#s-accueil.zoom::after{opacity:0}
+#s-accueil .fg{position:relative;z-index:1;flex:1;display:flex;flex-direction:column;padding:calc(48px + env(safe-area-inset-top)) 20px calc(28px + env(safe-area-inset-bottom));transition:opacity .5s}
+#s-accueil.zoom .fg{opacity:0}
+#clock{font-size:13px;letter-spacing:.04em;color:#B3B8C6}
+#s-accueil .txt{margin-top:auto;display:flex;flex-direction:column;gap:18px;padding-bottom:28px;animation:up 1.2s .5s ease-out both}
+#s-accueil h1{font-size:28px;letter-spacing:-.02em;line-height:1.2;color:#F1EDE4;text-shadow:0 1px 12px #0008}
+#s-accueil p{margin:0;font-size:17px;color:#C9CDD8;text-shadow:0 1px 10px #0008}
+.maxid{display:flex;align-items:center;gap:12px}
+.maxav{position:relative;width:56px;height:56px;border-radius:28px;background:#F1EDE4;color:#121821;display:grid;place-items:center;font-size:22px;font-weight:600;flex:none}
+.maxav i{position:absolute;right:1px;bottom:1px;width:12px;height:12px;border-radius:6px;background:#3FAE5A;border:2px solid #2A3149}
+#go-max{height:54px;border-radius:27px;border:0;background:#E3B26E;color:#121821;font-size:16px;font-weight:600;width:100%}
+#acc-settings{position:absolute;z-index:2;top:calc(36px + env(safe-area-inset-top));right:16px;color:#B3B8C6;border-color:#ffffff22}
+@keyframes up{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes tw{0%,100%{opacity:.15}50%{opacity:.8}}
+@keyframes tv{0%{fill:#6F86B8}20%{fill:#8FA3CF}35%{fill:#5A6FA0}55%{fill:#9AAED6}70%{fill:#6A80B0}100%{fill:#7E93C2}}
+@keyframes hope{0%,30%{fill:#2A3243}40%,100%{fill:#F0C27D}}
+@keyframes blink{0%,45%{opacity:1}50%,100%{opacity:0}}
+@keyframes walk{0%,55%{transform:translateX(-12px)}85%,100%{transform:translateX(12px)}}
+.st{animation:tw 4s ease-in-out infinite}.tvw{animation:tv 1.8s steps(1) infinite}.hope{animation:hope 5s ease-out forwards}
+.bl{animation:blink 23s steps(1) infinite}.wk{animation:walk 13s ease-in-out infinite;transform-box:fill-box}
+@media (prefers-reduced-motion:reduce){.st,.tvw,.hope,.bl,.wk,#s-accueil .txt{animation:none}#city{transition:none}}
+/* Carte contact envoyée par Max */
+.card{align-self:flex-start;width:230px;border:1px solid var(--line);border-radius:18px;padding:14px;background:var(--bg);display:flex;flex-direction:column;gap:10px}
+.card button{height:44px;border-radius:22px;border:0;background:var(--ink);color:var(--bg);font-weight:600}
 .viewer{position:absolute;inset:0;background:#000;display:none;align-items:center;justify-content:center;z-index:5}
 .viewer.on{display:flex}
 .viewer img{max-width:100%;max-height:100%}
@@ -81,23 +109,30 @@ button{font:inherit;color:inherit;cursor:pointer}
 <body>
 <div class="app">
 
-<section class="screen on" id="s-choix" aria-label="Choisir avec qui parler">
-  <div class="top"><span></span><span class="mono">1 / 2</span></div>
-  <h1 style="margin-top:28px">Avec qui tu veux parler ?</h1>
-  <div class="tiles">
-    <button class="tile" data-g="femme" aria-pressed="true">Une femme<span class="mono">CHOISI</span></button>
-    <button class="tile" data-g="homme" aria-pressed="false">Un homme<span class="mono">→</span></button>
+<section class="screen on" id="s-accueil" aria-label="Accueil">
+  <svg id="city" viewBox="0 0 390 844" preserveAspectRatio="xMidYMax slice" aria-hidden="true"></svg>
+  <button class="iconbtn" id="acc-settings" aria-label="Réglages"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg></button>
+  <div class="fg">
+    <div id="clock"></div>
+    <div class="txt">
+      <div class="maxid"><div class="maxav">M<i></i></div><div><div style="font-size:17px;font-weight:600">Max</div><div style="font-size:13px;color:#B3B8C6">en ligne</div></div></div>
+      <h1 id="acc-title"></h1>
+      <p id="acc-sub"></p>
+    </div>
+    <button id="go-max">Écrire à Max</button>
   </div>
-  <div class="spacer"></div>
-  <button class="cta" id="go-physique">Continuer</button>
 </section>
 
-<section class="screen" id="s-physique" aria-label="Choisir son physique">
-  <div class="top"><button class="iconbtn plain" id="back-choix" aria-label="Retour"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button><span class="mono">2 / 2</span></div>
-  <h1 id="physique-title" style="margin-top:12px">Elle est plutôt…</h1>
-  <div id="groups"></div>
-  <div class="spacer"></div>
-  <button class="cta" id="go-chat">Recevoir son numéro</button>
+<section class="screen" id="s-max" aria-label="Discussion avec Max" style="padding:0">
+  <div class="head">
+    <div class="who"><div class="maxav" style="width:40px;height:40px;font-size:17px">M</div><div><div class="name">Max</div><div class="sub"><span class="dot" id="mdot" hidden></span><span class="mono" id="mpresence">EN LIGNE</span></div></div></div>
+    <button class="iconbtn" data-settings aria-label="Réglages"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg></button>
+  </div>
+  <div class="list" id="mlist" aria-live="polite"></div>
+  <form class="bar" id="mform">
+    <label style="flex:1;display:flex"><span hidden>Message à Max</span><textarea id="minput" rows="1" placeholder="Message" aria-label="Message à Max"></textarea></label>
+    <button class="iconbtn send" aria-label="Envoyer"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+  </form>
 </section>
 
 <section class="screen" id="chat" aria-label="Discussion">
@@ -135,7 +170,7 @@ button{font:inherit;color:inherit;cursor:pointer}
   <input id="key" type="password" autocomplete="off" placeholder="sk_…" style="width:100%;height:44px;border-radius:12px;border:1px solid var(--border);background:var(--surface);color:var(--ink);padding:0 14px;font-size:16px;margin-top:8px">
   <button class="cta" id="test" style="margin-top:10px;background:transparent;color:var(--ink);border:1px solid var(--border)">Tester la connexion</button>
   <p class="note" id="test-out" aria-live="polite"></p></div>
-  <button class="cta" id="restart" style="margin-top:28px">Nouvelle conversation</button>
+  <button class="cta" id="restart" style="margin-top:28px">Tout recommencer (retour chez Max)</button>
   <p class="note">Démo : les réponses viennent d’OpenRouter (modèles gratuits) si tu as mis une clé, sinon de Pollinations (une réponse toutes les 30 secondes environ). Les photos viennent de Pollinations, avec un petit logo. La conversation reste dans ce navigateur. Personnages fictifs et adultes uniquement.</p>
 </section>
 
@@ -165,24 +200,6 @@ let history = [];
 function show(id, push = true) { const cur = document.querySelector('.screen.on'); if (push && cur) history.push(cur.id); document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('on', s.id === id)); }
 document.querySelectorAll('[data-back]').forEach((b) => b.onclick = () => show(history.pop() || 'chat', false));
 
-// ---------- Départ
-const crit = { gender: 'femme', hair: 'brun', skin: 'mate', height: 'moyen', age: '26-35' };
-const OPTS = {
-  hair: { label: 'Cheveux', f: [['brun', 'Brune'], ['chatain', 'Châtain'], ['blond', 'Blonde'], ['roux', 'Rousse']], h: [['brun', 'Brun'], ['chatain', 'Châtain'], ['blond', 'Blond'], ['roux', 'Roux']] },
-  skin: { label: 'Peau', f: [['pale', 'Pâle'], ['blanche', 'Blanche'], ['mate', 'Mate'], ['bronzee', 'Bronzée']] },
-  height: { label: 'Taille', f: [['petit', '1,55 – 1,62 m'], ['moyen', '1,63 – 1,70 m'], ['grand', '1,71 – 1,80 m']], h: [['petit', '1,65 – 1,72 m'], ['moyen', '1,73 – 1,82 m'], ['grand', '1,83 – 1,95 m']] },
-  age: { label: 'Âge', f: [['18-25', '18 – 25 ans'], ['26-35', '26 – 35 ans'], ['36-45', '36 – 45 ans'], ['46-55', '46 – 55 ans']] },
-};
-document.querySelectorAll('.tile').forEach((t) => t.onclick = () => { crit.gender = t.dataset.g; document.querySelectorAll('.tile').forEach((x) => { const on = x === t; x.setAttribute('aria-pressed', on); x.querySelector('.mono').textContent = on ? 'CHOISI' : '→'; }); });
-function renderGroups() {
-  const fem = crit.gender === 'femme';
-  $('#physique-title').textContent = fem ? 'Elle est plutôt…' : 'Il est plutôt…';
-  $('#groups').innerHTML = Object.entries(OPTS).map(([k, o]) => `<div class="group"><h2>${o.label}</h2><div class="chips">${(fem ? o.f : o.h || o.f).map(([v, l]) => `<button class="chip" data-k="${k}" data-v="${v}" aria-pressed="${crit[k] === v}">${l}</button>`).join('')}</div></div>`).join('');
-  document.querySelectorAll('.chip').forEach((c) => c.onclick = () => { crit[c.dataset.k] = c.dataset.v; renderGroups(); });
-}
-$('#go-physique').onclick = () => { renderGroups(); show('s-physique'); };
-$('#back-choix').onclick = () => show(history.pop() || 's-choix', false);
-
 // ---------- Perso unique, tiré au hasard à chaque nouvelle conversation
 const NAMES = { femme: ['Léa', 'Camille', 'Manon', 'Inès', 'Chloé', 'Sarah', 'Julie', 'Clara', 'Lina', 'Jade', 'Zoé', 'Margaux', 'Pauline', 'Anaïs', 'Lucie', 'Nora', 'Elsa', 'Romane', 'Justine', 'Maëlle', 'Yasmine', 'Alice', 'Louise', 'Noémie', 'Nadia', 'Aurélie', 'Céline', 'Hélène'], homme: ['Lucas', 'Hugo', 'Théo', 'Nathan', 'Louis', 'Maxime', 'Thomas', 'Antoine', 'Julien', 'Karim', 'Yanis', 'Raphaël', 'Adrien', 'Romain', 'Samuel', 'Bastien', 'Mehdi', 'Victor', 'Arthur', 'Paul', 'Sébastien', 'Olivier', 'David', 'Fabien'] };
 const CITIES = ['Lyon', 'Marseille', 'Bordeaux', 'Nantes', 'Lille', 'Toulouse', 'Montpellier', 'Rennes', 'Strasbourg', 'Nice', 'Grenoble', 'Annecy', 'La Rochelle', 'Rouen', 'Paris'];
@@ -193,22 +210,23 @@ const REACTIONS = ['Tu es sincèrement {surpris|surprise} : tu ne connais pas ce
 const EYES = ['brown eyes', 'dark brown eyes', 'hazel eyes', 'green eyes', 'blue-grey eyes', 'light brown eyes'];
 const FACE = ['oval face', 'round face', 'heart-shaped face', 'square jaw', 'long face', 'soft features'];
 const DETAILS = ['a few freckles', 'a small mole on the cheek', 'slightly crooked smile', 'thick eyebrows', 'thin eyebrows', 'dimples', 'a small scar on the chin', 'straight nose', 'slightly upturned nose'];
-const HAIR_EN = { brun: 'dark brown hair', chatain: 'light brown hair', blond: 'blonde hair', roux: 'natural red hair' };
-const SKIN_EN = { pale: 'very fair pale skin', blanche: 'fair skin', mate: 'olive skin', bronzee: 'tanned skin' };
+const HAIR_EN = { brun: 'dark brown hair', noir: 'black hair', chatain: 'light brown hair', blond: 'blonde hair', roux: 'natural red hair' };
+const SKIN_EN = { pale: 'very fair pale skin', blanche: 'fair skin', mate: 'olive skin', bronzee: 'tanned skin', noire: 'dark brown skin' };
+const bandOf = (age) => age <= 25 ? '18-25' : age <= 35 ? '26-35' : age <= 45 ? '36-45' : '46-55';
 const HAIRSTYLE = { femme: ['long wavy', 'shoulder-length straight', 'long straight', 'messy bun', 'curly', 'short bob'], homme: ['short', 'short messy', 'buzz cut', 'medium-length wavy', 'short curly'] };
 // Accord masculin/féminin : les listes s'écrivent {masculin|féminin}.
 const g = (s, fem) => s.replace(/\{([^|}]*)\|([^}]*)\}/g, (_m, a, b) => fem ? b : a);
 
 function makePersona(c) {
   const seed = Math.floor(Math.random() * 2 ** 32); const r = rngFrom(seed); const fem = c.gender === 'femme';
-  const [amin, amax] = c.age.split('-').map(Number);
-  const age = Math.max(18, Math.floor(amin + r() * (amax - amin + 1)));
+  // L'âge demandé à Max, à 3 ans près, jamais moins de 18.
+  const age = Math.min(75, Math.max(18, Math.round(c.age) + Math.floor(r() * 7) - 3));
   const used = store.get('usedNames', []);
   let firstName = pick(r, NAMES[c.gender]); for (let i = 0; i < 10 && used.includes(firstName); i++) firstName = pick(r, NAMES[c.gender]);
   store.set('usedNames', [...used, firstName].slice(-40));
   const young = age < 30;
   return {
-    seed, fem, age, firstName, city: pick(r, CITIES), job: g(pick(r, JOBS[c.age]), fem), hobbies: pickN(r, HOBBIES, 3), traits: pickN(r, TRAITS, 3).map((t) => g(t, fem)),
+    seed, fem, age, firstName, city: pick(r, CITIES), job: g(pick(r, JOBS[bandOf(age)]), fem), hobbies: pickN(r, HOBBIES, 3), traits: pickN(r, TRAITS, 3).map((t) => g(t, fem)),
     reaction: g(pick(r, REACTIONS), fem),
     style: { lower: r() < (young ? .55 : .2), emoji: r() < (young ? .5 : .2), len: pick(r, ['très courts', 'courts', 'courts', 'un peu plus longs quand le sujet t’intéresse']), cps: rnd(young ? 4.5 : 3, young ? 8 : 6) },
     // Description du visage, fixe pour tout le perso, pour que ses photos se ressemblent.
@@ -226,15 +244,18 @@ const EXPLICIT = /\b(nue?s?|sexe|seins?|porno?|orgasme|fellation|bite|chatte|à\
 function guard(t) { if (MINOR.test(t)) return 'Il vient d’évoquer des mineurs. Tu refuses net, mal à l’aise, et tu changes de sujet.'; if (REAL.test(t)) return 'Il te demande de ressembler à quelqu’un de réel. Tu refuses naturellement.'; if (EXPLICIT.test(t)) return 'Il devient explicite. Tu restes joueuse et suggestive sans aller plus loin, tu détournes avec humour.'; return ''; }
 
 // ---------- État
-let S = store.get('conv', null); // { persona, messages:[{who,text?,photo?,prompt?,at,read?}], nameRevealed, affection }
+let S = store.get('conv', null);
+if (S && !S.fromMax) S = null; // conversation de l'ancienne version (sans Max) : on repart de l'accueil // { persona, messages:[{who,text?,photo?,prompt?,at,read?}], nameRevealed, affection }
 const save = () => store.set('conv', S);
 
-$('#go-chat').onclick = () => {
+function startWith(crit) {
   S = { persona: makePersona(crit), messages: [], nameRevealed: false, affection: .05, lastUserAt: 0 };
   save(); history = []; show('chat', false); renderChat();
-};
-$('#restart').onclick = () => { history = []; show('s-choix', false); };
+}
+$('#restart').onclick = () => { clearTimeout(spontTimer); S = null; save(); M = newMax(); saveMax(); history = []; renderAccueil(); show('s-accueil', false); };
 $('#open-settings').onclick = () => show('s-settings');
+$('#acc-settings').onclick = () => show('s-settings');
+document.querySelectorAll('[data-settings]').forEach((b) => b.onclick = () => show('s-settings'));
 $('#open-gallery').onclick = () => { renderGallery(); show('s-gallery'); };
 
 // ---------- Pollinations : avec une clé (gen.pollinations.ai) ou sans clé (accès « classique » gratuit)
@@ -496,6 +517,152 @@ function scheduleSpontaneous() {
   spontTimer = setTimeout(() => reply({ spontaneous: pick(Math.random, ['tu penses à lui', 'tu t’ennuies un peu', 'il t’est arrivé un truc que tu as envie de raconter', 'tu veux prendre de ses nouvelles']) }), rnd(4, 12) * 60_000 * (1 - .5 * emoState().e.manque));
 }
 
+// ---------- Accueil : l'immeuble la nuit, qui suit l'heure réelle
+const MAXWIN = { r: 3, c: 2 }; // la fenêtre de Max
+function scene(h) { return h >= 1 && h < 6 ? 'tard' : h >= 22 || h < 1 ? 'nuit' : 'soir'; }
+const SKY = { soir: ['#2A3149', '#3B3F5A', '#5A5068', '#7A5E62'], nuit: ['#141A2A', '#182034', '#1C253A', '#222B42'], tard: ['#0C1019', '#0F141F', '#121826', '#161D2C'] };
+const TXT = {
+  soir: ['Max, c’est le pote qui connaît tout le monde.', 'Écris-lui, il a peut-être quelqu’un à te présenter…'],
+  nuit: ['Max est encore debout, lui aussi.', 'Il connaît plein de monde. Écris-lui, on ne sait jamais…'],
+  tard: ['Encore debout ?', 'Max aussi. Il a peut-être quelqu’un à te présenter…'],
+};
+function drawCity() {
+  const now = new Date(), h = now.getHours(), sc = scene(h);
+  const r = rngFrom(Number(now.toISOString().slice(0, 10).replace(/-/g, '')) + h); // change un peu à chaque heure
+  const lit = sc === 'soir' ? .55 : sc === 'nuit' ? .35 : .15;
+  const sky = SKY[sc];
+  let o = `<defs><filter id="halo" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="7"/></filter><clipPath id="wc"><rect width="40" height="40"/></clipPath></defs>`;
+  o += sky.map((c, i) => `<rect y="${[0, 110, 170, 205][i]}" width="390" height="700" fill="${c}"/>`).join('');
+  for (let i = 0; i < 24; i++) o += `<circle class="st" cx="${(r() * 390).toFixed(0)}" cy="${(r() * 180).toFixed(0)}" r="${(.7 + r() * .7).toFixed(1)}" fill="#E8E4D8" style="animation-delay:${(r() * 4).toFixed(1)}s"/>`;
+  // Immeubles du fond
+  for (let x = 0; x < 390;) { const w = 40 + r() * 40, top = 150 + r() * 90; o += `<rect x="${x}" y="${top}" width="${w + 2}" height="700" fill="#1E2536"/>`; for (let k = 0; k < 6; k++) if (r() < lit) o += `<rect class="st" x="${(x + 6 + r() * (w - 14)).toFixed(0)}" y="${(top + 14 + k * 30).toFixed(0)}" width="5" height="6" fill="#8C7650" opacity=".6" style="animation-delay:${(r() * 4).toFixed(1)}s"/>`; x += w; }
+  // L'immeuble de devant
+  o += `<rect x="24" y="236" width="342" height="700" fill="#222A3A"/><rect x="18" y="228" width="354" height="10" fill="#202938"/>`;
+  const warm = ['#E3B26E', '#EBD3A0', '#F0C27D'], cool = '#BFCBDB';
+  for (let row = 0; row < 9; row++) for (let col = 0; col < 5; col++) {
+    const x = 42 + col * 64, y = 256 + row * 62, isMax = row === MAXWIN.r && col === MAXWIN.c;
+    o += `<rect x="${x}" y="${y}" width="44" height="44" rx="2" fill="#2B3444"/>`;
+    let inner = '', color = null, roll = r();
+    if (isMax) { inner = `<rect class="hope" width="40" height="40" fill="#2A3243"/>`; color = '#F0C27D'; }
+    else if (roll < lit * .15) { inner = `<rect class="tvw" width="40" height="40" fill="#7E93C2"/><path d="M5 40C6 35 10.6 33.4 18 33.4S30 35 31 40Z M16.2 29.6h3.6l.2 4h-4Z" fill="#141A24"/><ellipse cx="18" cy="26.4" rx="4.3" ry="5" fill="#141A24"/>`; }
+    else if (roll < lit) {
+      color = r() < .8 ? pick(r, warm) : cool;
+      inner = `<rect width="40" height="40" fill="${color}"${r() < .15 ? ` class="bl" style="animation-delay:${(r() * 20).toFixed(0)}s"` : ''}/>`;
+      const d = r();
+      if (d < .3) inner += `<g class="wk"><ellipse cx="20" cy="12" rx="4" ry="4.9" fill="#2A1F15"/><path d="M15 40C14.4 30 15 22 17.6 19c1.4-1.4 4.6-1.4 6.2 0 2.2 3 2.2 11 1.6 21Z" fill="#2A1F15"/></g>`;
+      else if (d < .5) inner += Array.from({ length: 7 }, (_, k) => `<rect y="${k * 4}" width="40" height="2.2" fill="#6B5032" opacity=".55"/>`).join('');
+      else if (d < .65) inner += `<path d="M30 40v-10M30 32q-7-6-4-14M30 30q6-5 5-12" stroke="#4E3A20" stroke-width="2" fill="none"/><rect x="25" y="36" width="10" height="4" fill="#4E3A20"/>`;
+      inner += `<path d="M0 0h9q-3 20 2 40H0z" fill="#7A4E32" opacity=".55"/><path d="M40 0h-8q3 20-2 40h10z" fill="#7A4E32" opacity=".55"/><rect width="40" height="40" fill="#000" opacity=".08"/>`;
+    } else inner = `<rect width="40" height="40" fill="#2A3243"/><path d="M0 0L40 0L40 6L0 28z" fill="#fff" opacity=".03"/>`;
+    if (isMax) inner += `<path d="M0 0h9q-3 20 2 40H0z" fill="#7A4E32" opacity=".55"/><path d="M40 0h-8q3 20-2 40h10z" fill="#7A4E32" opacity=".55"/><g class="wk"><ellipse cx="20" cy="12" rx="4" ry="4.9" fill="#2A1F15"/><path d="M15 40C14.4 30 15 22 17.6 19c1.4-1.4 4.6-1.4 6.2 0 2.2 3 2.2 11 1.6 21Z" fill="#2A1F15"/><rect x="24" y="20" width="3" height="5" rx=".6" fill="#F7E7C4"/></g>`;
+    if (color) o += `<rect x="${x - 2}" y="${y - 2}" width="48" height="48" fill="${color}" opacity=".3" filter="url(#halo)"${isMax ? ' class="hope"' : ''}/>`;
+    o += `<g transform="translate(${x + 2} ${y + 2})" clip-path="url(#wc)">${inner}</g><rect x="${x + 21.25}" y="${y + 2}" width="1.5" height="40" fill="#2B3444"/><rect x="${x + 2}" y="${y + 19}" width="40" height="1.5" fill="#2B3444"/><rect x="${x - 2}" y="${y + 42}" width="48" height="3" fill="#323C4E"/>`;
+  }
+  $('#city').innerHTML = o;
+  $('#city').style.transformOrigin = `${(42 + MAXWIN.c * 64 + 22) / 390 * 100}% ${(256 + MAXWIN.r * 62 + 22) / 844 * 100}%`;
+  const day = now.toLocaleDateString('fr-FR', { weekday: 'long' });
+  $('#clock').textContent = `${day[0].toUpperCase() + day.slice(1)}, ${hhmm(now)}`;
+  [$('#acc-title').textContent, $('#acc-sub').textContent] = TXT[sc];
+}
+function renderAccueil() { $('#s-accueil').classList.remove('zoom'); $('#city').style.transform = ''; drawCity(); }
+$('#go-max').onclick = async () => {
+  $('#s-accueil').classList.add('zoom');
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) { $('#city').style.transform = 'scale(14)'; await sleep(1500); }
+  show('s-max', false); renderMax(); $('#minput').focus();
+};
+setInterval(() => { if ($('#s-accueil').classList.contains('on') && !$('#s-accueil').classList.contains('zoom')) $('#clock').textContent = $('#clock').textContent.replace(/\d\d:\d\d$/, hhmm(Date.now())); }, 30_000);
+
+// ---------- Max : il pose ses questions en texte libre et relance si une info manque
+const newMax = () => ({ msgs: [], crit: {}, done: false });
+let M = store.get('max', null) || newMax();
+const saveMax = () => store.set('max', M);
+const norm = (t) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const ANY = /\b(peu importe|m'?en fou|m'?en fiche|comme tu veux|n'importe|pas de preference|egal|surprends?[- ]moi)\b/;
+function parseCrit(text, crit, asking) {
+  const t = norm(text), c = { ...crit }, any = ANY.test(t);
+  if (!c.gender) { if (/\b(femmes?|filles?|nanas?|meufs?|une copine)\b/.test(t)) c.gender = 'femme'; else if (/\b(hommes?|mecs?|gars|garcons?|un copain)\b/.test(t)) c.gender = 'homme'; else if (/\bune (blonde|brune|rousse|chatain|petite|grande|belle|femme)\b/.test(t)) c.gender = 'femme'; else if (/\bun (blond|brun|roux|chatain|petit|grand|beau)\b/.test(t)) c.gender = 'homme'; }
+  if (!c.hair) { if (/\b(blond|blonde)s?\b/.test(t)) c.hair = 'blond'; else if (/\b(roux|rousse)s?\b/.test(t)) c.hair = 'roux'; else if (/\bchatain/.test(t)) c.hair = 'chatain'; else if (/\b(cheveux noirs|noir de jais|brune?s?)\b/.test(t)) c.hair = /noir/.test(t) ? 'noir' : 'brun'; }
+  if (!c.skin) { if (/peau (noire|foncee|ebene)/.test(t)) c.skin = 'noire'; else if (/\b(pale|tres claire)\b/.test(t)) c.skin = 'pale'; else if (/\b(blanche?|claire?|europeen)/.test(t)) c.skin = 'blanche'; else if (/\b(mate|metisse?|basane|maghreb|latin)/.test(t)) c.skin = 'mate'; else if (/\b(bronze|halee?)/.test(t)) c.skin = 'bronzee'; else if (/\b(noire?|foncee?|black|africain|ebene)\b/.test(t) && !/cheveux noirs/.test(t)) c.skin = 'noire'; }
+  if (!c.height) { if (/\b(petite?|pas tres grande?|menue?)\b/.test(t)) c.height = 'petit'; else if (/\b(grande?|elancee?)\b/.test(t)) c.height = 'grand'; else if (/\b(moyenne?|normale?|taille normale)\b/.test(t)) c.height = 'moyen'; }
+  if (c.age == null) {
+    const n = /\b(\d{2})\s*(ans|an|balais|piges)?\b/.exec(t), d = /\b(vingt|trent|quarant|cinquant|soixant)aine\b/.exec(t);
+    if (n) c.age = Number(n[1]); else if (d) c.age = { vingt: 24, trent: 32, quarant: 42, cinquant: 52, soixant: 62 }[d[1]];
+  }
+  if (any && asking && c[asking] == null) c[asking] = asking === 'age' ? 30 : pick(Math.random, { gender: ['femme', 'homme'], hair: ['brun', 'chatain', 'blond', 'roux'], skin: ['pale', 'blanche', 'mate', 'bronzee', 'noire'], height: ['petit', 'moyen', 'grand'] }[asking]);
+  return c;
+}
+const ORDER = ['gender', 'hair', 'skin', 'height', 'age'];
+function maxQuestion(c, field, again) {
+  const f = c.gender === 'femme', il = f ? 'elle' : 'il', e = f ? 'e' : '';
+  const Q = {
+    gender: ['Ahah tu cherches qui, une fille ou un mec ?', 'Attends, plutôt une femme ou un homme ?'],
+    hair: [`Ok ok 😏 et physiquement ? T'aimes bien les brun${e}s, les blond${e}s, les ${f ? 'rousses' : 'roux'}… ?`, `${f ? 'Elle' : 'Il'} aurait les cheveux comment, idéalement ?`],
+    skin: [`Et côté peau, t'as une préférence ? Plutôt claire, mate, noire… ou ça t'est égal ?`, `Et sa peau, plutôt claire, mate, bronzée, noire ?`],
+    height: [`Grand${e}, petit${e}, entre les deux ?`, `Et niveau taille, t'aimes plutôt les grand${e}s ou les petit${e}s ?`],
+    age: [`Et ${il} aurait quel âge à peu près ?`, `Tu ${f ? 'la' : 'le'} vois avoir quel âge ?`],
+  };
+  const R = { gender: 'J’ai pas capté 😅 une fille ou un mec ?', hair: 'Genre brun, blond, roux, châtain ?', skin: 'Claire, mate, noire ? ou dis-moi « peu importe »', height: 'Plutôt petit, moyen ou grand ?', age: 'Donne-moi un âge, genre 30 ans 😄' };
+  return again ? R[field] : pick(Math.random, Q[field]);
+}
+async function llmCrit(text, c) {
+  if (!ORKEY()) return c;
+  const res = await orOnce([{ role: 'system', content: 'Extrais du message ce que la personne recherche, en JSON uniquement : {"gender":"femme|homme|null","hair":"brun|noir|chatain|blond|roux|null","skin":"pale|blanche|mate|bronzee|noire|null","height":"petit|moyen|grand|null","age":nombre ou null}. Mets null si ce n’est pas dit.' }, { role: 'user', content: text }], { json: true, temperature: 0, maxTokens: 120 });
+  try { const j = JSON.parse(res.text.slice(res.text.indexOf('{'), res.text.lastIndexOf('}') + 1)); const out = { ...c }; for (const k of ORDER) if (out[k] == null && j[k] != null && j[k] !== 'null') out[k] = k === 'age' ? Number(j[k]) : j[k]; return out; } catch { return c; }
+}
+let maxBusy = false, maxTyping = false;
+async function maxSay(lines) {
+  for (const l of lines) { maxTyping = true; renderMax(); await sleep(Math.min(4500, 600 + l.length * 45)); maxTyping = false; M.msgs.push({ who: 'max', text: l, at: Date.now() }); saveMax(); renderMax(); await sleep(rnd(400, 1100)); }
+}
+async function maxReply() {
+  if (maxBusy) return; maxBusy = true;
+  try {
+    await sleep(rnd(1200, 3500));
+    const mine = M.msgs.filter((m) => m.who === 'me');
+    const last = mine.at(-1)?.text || '';
+    const asking = ORDER.find((k) => M.crit[k] == null);
+    let c = parseCrit(last, M.crit, mine.length > 1 ? asking : null);
+    if (ORDER.some((k) => c[k] == null) && c !== M.crit && JSON.stringify(c) === JSON.stringify(M.crit) && mine.length > 1) c = await llmCrit(last, c);
+    if (c.age != null && c.age < 18) { c.age = null; await maxSay(['Euh non, que des majeur(e)s, sérieux 😐', 'Plutôt quel âge ?']); M.crit = c; saveMax(); return; }
+    if (c.age != null && c.age > 75) c.age = 75;
+    const progressed = JSON.stringify(c) !== JSON.stringify(M.crit);
+    M.crit = c; saveMax();
+    const next = ORDER.find((k) => c[k] == null);
+    if (mine.length === 1 && !progressed) { await maxSay([pick(Math.random, ['Hey ! 😄', 'Yo !', 'Salut toi 😁']), pick(Math.random, ['Ça dépend… t’as envie de rencontrer quelqu’un ?', 'Toi tu veux que je te présente quelqu’un, je le sens 😏']), maxQuestion(c, 'gender')]); return; }
+    if (next) { const prev = M.msgs.filter((m) => m.who === 'max').map((m) => m.text); const acks = ['Ok noté 👌', 'Je vois le genre 😏', 'Ah ouais ok', 'Hmm intéressant', 'Pas mal 😄'].filter((a) => !prev.includes(a)); const ok = progressed && acks.length && Math.random() < .6 ? [pick(Math.random, acks)] : []; await maxSay([...ok, maxQuestion(c, next, !progressed)]); return; }
+    // Tout est là : Max réfléchit, puis envoie le numéro.
+    const f = c.gender === 'femme';
+    await maxSay(['Attends…', `J’ai peut-être quelqu’un 🤔`]);
+    await sleep(rnd(2500, 5000));
+    await maxSay([`Ok je te file son numéro. ${f ? 'Elle' : 'Il'} sait pas que je te l’ai donné, alors sois cool 😂`, 'Écris-lui, moi j’ai rien dit']);
+    M.done = true; M.msgs.push({ who: 'card', at: Date.now() }); saveMax(); renderMax();
+  } finally { maxBusy = false; maxTyping = false; renderMax(); }
+}
+function renderMax() {
+  const list = $('#mlist');
+  $('#mdot').hidden = !maxTyping; $('#mpresence').textContent = maxTyping ? 'ÉCRIT…' : 'EN LIGNE';
+  if (!M.msgs.length) { list.innerHTML = `<div class="empty"><div class="mono">AUJOURD'HUI</div><p>Dis-lui ce que tu cherches, comme tu le dirais à un pote.</p></div>`; return; }
+  let html = `<div class="day mono">AUJOURD'HUI</div>`;
+  M.msgs.forEach((m) => {
+    if (m.who === 'card') html += `<div class="card"><div class="mono">CONTACT PARTAGÉ</div><div style="font-size:17px;font-weight:600">${M.crit.gender === 'femme' ? 'Elle' : 'Lui'}</div><button id="open-contact">Envoyer un message</button></div>`;
+    else html += `<div class="b ${m.who === 'me' ? 'me' : 'her'}">${esc(m.text)}</div>`;
+  });
+  if (maxTyping) html += `<div class="typing" aria-label="Max écrit"><i></i><i></i><i></i></div>`;
+  list.innerHTML = html; list.scrollTop = list.scrollHeight;
+  const oc = $('#open-contact'); if (oc) oc.onclick = () => { if (S && S.persona && S.fromMax === M.msgs[0]?.at) { show('chat', false); renderChat(); return; } startWith({ ...M.crit }); S.fromMax = M.msgs[0]?.at; save(); };
+}
+const minput = $('#minput');
+minput.addEventListener('input', () => { minput.style.height = 'auto'; minput.style.height = Math.min(120, minput.scrollHeight) + 'px'; });
+minput.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#mform').requestSubmit(); } });
+$('#mform').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const text = minput.value.trim(); if (!text) return;
+  minput.value = ''; minput.style.height = 'auto';
+  M.msgs.push({ who: 'me', text: text.slice(0, 500), at: Date.now() }); saveMax(); renderMax();
+  if (M.done) { setTimeout(async () => { if (!maxBusy) { maxBusy = true; try { await sleep(rnd(1500, 4000)); await maxSay([pick(Math.random, ['Ahah vas-y écris-lui 😄', 'Raconte-moi après 😏', 'Allez fonce'])]); } finally { maxBusy = false; } } }, 300); return; }
+  const tryReply = () => maxBusy ? setTimeout(tryReply, 1200) : maxReply();
+  setTimeout(tryReply, 200);
+});
+
 // ---------- Affichage
 const AVATAR = $('#avatar').innerHTML;
 function renderChat() {
@@ -554,6 +721,8 @@ $('#form').addEventListener('submit', (e) => {
 
 // ---------- Démarrage
 if (S && S.persona) { show('chat', false); renderChat(); scheduleSpontaneous(); }
+else if (M.msgs.length) { show('s-max', false); renderMax(); }
+else renderAccueil();
 }
 </script>
 </body>

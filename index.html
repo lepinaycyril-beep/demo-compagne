@@ -379,7 +379,7 @@ async function orOnce(messages, { json = false, maxTokens = 400, temperature = 0
       const r = await withTimeout('https://openrouter.ai/api/v1/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${ORKEY()}`, 'X-Title': 'demo compagne' }, body: JSON.stringify(body) });
       if (r.status === 401) return { error: 'clé OpenRouter refusée (vérifie-la dans les réglages)' };
       if (r.status === 400 && json) { json = false; continue; }
-      if (r.status === 429) { if (attempt < 2) { await sleep(4000 * (attempt + 1)); continue; } return { error: 'quota gratuit atteint pour aujourd’hui ou modèles saturés', retry: true, wait: 60_000 }; }
+      if (r.status === 429) { if (attempt < 2) { await sleep(4000 * (attempt + 1)); continue; } if (KEY()) { const alt = await textOnce(messages); if (alt.text) return alt; } return { error: 'quota gratuit atteint pour aujourd’hui ou modèles saturés', retry: true, wait: 60_000 }; }
       if (!r.ok) { if (attempt < 2) { await sleep(3000); continue; } return { error: `OpenRouter indisponible (${r.status})`, retry: true }; }
       const t = content(await r.json());
       if (t) return { text: t };

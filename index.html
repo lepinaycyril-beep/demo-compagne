@@ -871,13 +871,22 @@ async function maxReplyLLM() {
       const asking = ORDER.find((k) => M.crit[k] == null);
       j = { messages: [], crit: parseCrit(last, M.crit, asking) };
       const nx = ORDER.find((k) => j.crit[k] == null);
-      if (nx) j.messages = [maxQuestion(j.crit, nx)];
+      if (nx) j.messages = [maxQuestion(j.crit, nx, nx === asking)];
     }
     if (typeof j.notes === 'string' && j.notes.trim()) M.notes = j.notes.trim().slice(0, 1200);
     if (j.new_search) M.crit = {};
     const c = { ...M.crit }, ok = { gender: ['femme', 'homme'], hair: Object.keys(HAIR_EN), skin: Object.keys(SKIN_EN), height: ['petit', 'moyen', 'grand'] };
     if (j.crit) { for (const k in ok) if (ok[k].includes(j.crit[k])) c[k] = j.crit[k]; const a = Number(j.crit.age); if (a >= 18) c.age = Math.min(75, Math.round(a)); }
+    // Filet de sécurité : on lit aussi sa réponse nous-mêmes, pour ne jamais reposer une question déjà répondue.
+    const lastMe = M.msgs.filter((m) => m.who === 'me').at(-1)?.text || '';
+    const before = { ...M.crit }, asked = ORDER.find((k) => before[k] == null);
+    Object.assign(c, Object.fromEntries(Object.entries(parseCrit(lastMe, c, asked)).filter(([k, v]) => c[k] == null && v != null)));
+    if (c.age != null && c.age < 18) c.age = null;
     M.crit = c; saveMax();
+    // Si l'IA repose une question déjà posée juste avant, on la remplace par la question suivante.
+    const prevMax = M.msgs.filter((m) => m.who === 'max').slice(-3).map((m) => norm(m.text));
+    const nextQ = ORDER.find((k) => c[k] == null);
+    if (Array.isArray(j.messages) && j.messages.some((x) => prevMax.includes(norm(String(x))))) j.messages = nextQ ? [maxQuestion(c, nextQ, ORDER.find((k) => before[k] == null) === nextQ)] : [];
     const lines = (Array.isArray(j.messages) ? j.messages : [j.messages]).map((x) => String(x ?? '').trim()).filter(Boolean).slice(0, 4);
     await maxSay(lines, pend);
     if (ORDER.every((k) => c[k] != null)) {

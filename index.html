@@ -74,7 +74,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .stamp.me{align-self:flex-end}
 .photo{align-self:flex-start;width:210px;aspect-ratio:3/4;border-radius:18px;overflow:hidden;background:var(--line);border:0;padding:0;position:relative}
 .photo img{width:100%;height:100%;object-fit:cover;display:block}
-.photo .wait{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:13px}
+.photo .wait{white-space:pre-wrap;position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:13px}
 .typing{align-self:flex-start;display:flex;gap:4px;background:var(--bubble);padding:14px 16px;border-radius:20px}
 .typing i{width:6px;height:6px;border-radius:3px;background:var(--muted);animation:t 1.2s infinite}
 .typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}
@@ -289,6 +289,8 @@ function guard(t) { if (MINOR.test(t)) return 'Il vient d’évoquer des mineurs
 // ---------- État
 let CONTACTS = store.get('contacts', null);
 if (!CONTACTS) { const old = store.get('conv', null); CONTACTS = old && old.persona && old.fromMax ? [{ ...old, id: 'c' + Date.now() }] : []; }
+const fixUrl = (u) => u && u.replace(/model(=|%3D)zimage/g, 'model$1tongyi-mai%2Fz-image-turbo').replace(/model(=|%3D)klein(&|%26)/g, 'model$1black-forest-labs%2Fflux.2-klein-4b$2').replace(/model(=|%3D)wan-fast/g, 'model$1alibaba%2Fwan-2.2-fast');
+for (const c of CONTACTS) for (const m of c.messages) { if (m.photo) m.photo = fixUrl(m.photo); if (m.alt) m.alt = fixUrl(m.alt); if (m.video) m.video = fixUrl(m.video); delete m.err; }
 let S = null; // le contact à qui elle répond (reply)
 let V = null; // le contact affiché à l'écran
 const replyTo = { chat: null, max: null };
@@ -1015,12 +1017,18 @@ function wireMedia(root) {
   root.querySelectorAll('img[data-i]').forEach((el) => {
     const m = V.messages[+el.dataset.i];
     const ok = () => el.parentElement.querySelector('.wait')?.remove();
-    if (el.complete && el.naturalWidth) ok();
-    el.onload = ok;
-    el.onerror = () => {
-      if (m.alt && el.getAttribute('src') !== m.alt) { m.photo = m.alt; delete m.alt; save(); el.src = m.photo; renderChat(); return; }
-      const w = el.parentElement.querySelector('.wait'); if (w) { w.textContent = m.desc ? `📷 ${m.desc}` : 'photo indisponible'; w.style.padding = '12px'; w.style.textAlign = 'center'; } el.remove(); console.warn('photo KO', el.src.slice(0, 200));
+    const fail = () => {
+      if (m.alt && el.getAttribute('src') !== m.alt) { m.photo = m.alt; delete m.alt; save(); el.src = m.photo; return; }
+      const box = el.parentElement, w = box.querySelector('.wait') || box.appendChild(Object.assign(document.createElement('span'), { className: 'wait' }));
+      w.style.cssText += ';padding:12px;text-align:center;font-size:12px';
+      w.textContent = (m.desc ? `📷 ${m.desc}` : 'photo indisponible') + (m.err ? `\n(${m.err})` : '');
+      const src = el.src; el.remove();
+      // Pour comprendre pourquoi : on redemande l'image et on affiche la réponse du service.
+      if (!m.err) fetch(src).then(async (r) => { m.err = r.ok ? 'image reçue mais illisible' : `erreur ${r.status} : ${(await r.text()).replace(/\s+/g, ' ').slice(0, 140)}`; }).catch((e) => { m.err = `réseau : ${e.message}`; }).finally(() => { save(); w.textContent = (m.desc ? `📷 ${m.desc}` : 'photo indisponible') + `\n(${m.err})`; });
     };
+    if (el.complete) { if (el.naturalWidth) ok(); else fail(); }
+    el.onload = ok;
+    el.onerror = fail;
   });
   root.querySelectorAll('video[data-i]').forEach((v) => {
     const m = V.messages[+v.dataset.i];

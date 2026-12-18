@@ -12,6 +12,7 @@
 :root[data-theme=dark]{--bg:#0E0E0E;--surface:#161616;--ink:#EDEDEA;--muted:#9A9A93;--line:#2A2A28;--bubble:#222220;--border:#3A3A36;--me:#EDEDEA;--meText:#0E0E0E;--online:#3DC07A;color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}textarea,input{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;justify-content:center}
 .app{width:100%;max-width:480px;height:100dvh;display:flex;flex-direction:column;background:var(--bg);position:relative;overflow:hidden}
 .mono{font-family:ui-monospace,Menlo,monospace;font-size:10px;letter-spacing:.04em;color:var(--muted)}
@@ -443,22 +444,22 @@ function imageUrl(prompt, seed, extra = '') {
 function refUrl() {
   const p = S.persona, apparent = Math.max(21, p.age);
   const prompt = `close-up smartphone selfie portrait of an adult ${p.fem ? 'woman' : 'man'}, ${apparent} years old, clearly an adult, ${p.face}, relaxed natural expression, looking at the camera, plain indoor background, soft daylight, realistic skin texture, unedited`;
-  return imageUrl(prompt, p.seed % 1_000_000, '&model=zimage');
+  return imageUrl(prompt, p.seed % 1_000_000, '&model=tongyi-mai/z-image-turbo');
 }
 // Une photo : avec clé, à partir du visage de référence (klein) ; sinon, description seule.
 // « alt » sert de secours si la version avec référence ne charge pas.
 function photoUrls(scene) {
   const seed = (S.persona.seed + S.messages.length * 7919) % 1_000_000;
-  const plain = imageUrl(photoPrompt(scene), seed, '&model=zimage');
+  const plain = imageUrl(photoPrompt(scene), seed, '&model=tongyi-mai/z-image-turbo');
   if (!KEY()) return { photo: plain };
-  const withRef = imageUrl(photoPrompt(scene, true), seed, `&model=klein&image=${encodeURIComponent(refUrl())}`);
+  const withRef = imageUrl(photoPrompt(scene, true), seed, `&model=black-forest-labs/flux.2-klein-4b&image=${encodeURIComponent(refUrl())}`);
   return { photo: withRef, alt: plain };
 }
 // Vidéo courte (quelques secondes) animée à partir d'une photo d'elle : même visage.
 // Les modèles vidéo de Pollinations sont payants (crédits) : si ça échoue, elle envoie la photo à la place.
 function videoUrl(scene, startImage) {
   const q = encodeURIComponent(`${scene}. Vertical handheld smartphone video filmed by ${S.persona.fem ? 'herself' : 'himself'}, slightly shaky, natural movements, casual, realistic, unedited`);
-  return `https://gen.pollinations.ai/video/${q}?model=wan-fast&duration=5&aspectRatio=9:16&image=${encodeURIComponent(startImage)}&key=${encodeURIComponent(KEY())}`;
+  return `https://gen.pollinations.ai/video/${q}?model=alibaba/wan-2.2-fast&duration=5&aspectRatio=9:16&image=${encodeURIComponent(startImage)}&key=${encodeURIComponent(KEY())}`;
 }
 // Défauts « téléphone » propres à chaque photo : sous-exposée, de travers, un peu floue, du grain.
 function photoFx() {
@@ -483,11 +484,11 @@ $('#test').onclick = async () => {
   img.src = imageUrl('a cup of coffee on a table, smartphone photo', 1);
   if (KEY()) {
     // Même visage : une photo fabriquée à partir d'un portrait de référence.
-    const face = imageUrl('smartphone selfie portrait of an adult woman, 30 years old, brown hair, looking at the camera', 7, '&model=zimage');
+    const face = imageUrl('smartphone selfie portrait of an adult woman, 30 years old, brown hair, looking at the camera', 7, '&model=tongyi-mai/z-image-turbo');
     const same = new Image();
     same.onload = () => { out.textContent += ' Même visage : ça marche.'; };
     same.onerror = () => { out.textContent += ' Même visage : ça ne charge pas (elle enverra des photos sans référence).'; };
-    same.src = imageUrl('the same woman as in the reference photo, same face, drinking coffee in a kitchen, amateur smartphone photo', 8, `&model=klein&image=${encodeURIComponent(face)}`);
+    same.src = imageUrl('the same woman as in the reference photo, same face, drinking coffee in a kitchen, amateur smartphone photo', 8, `&model=black-forest-labs/flux.2-klein-4b&image=${encodeURIComponent(face)}`);
   }
 };
 
@@ -654,7 +655,7 @@ async function reply({ spontaneous = '', contact = S } = {}) {
       else {
         if (!KEY()) { const wait = lastImage + 46_000 - Date.now(); if (wait > 0) await sleep(wait); }
         lastImage = Date.now();
-        const m = { ...photoUrls(scene.slice(0, 200)), fx: photoFx(), at: Date.now() };
+        const m = { ...photoUrls(scene.slice(0, 200)), desc: scene.slice(0, 200), fx: photoFx(), at: Date.now() };
         if (video) m.video = videoUrl(scene.slice(0, 200), m.photo);
         pushHer(m); save(); renderChat();
       }
@@ -1018,7 +1019,7 @@ function wireMedia(root) {
     el.onload = ok;
     el.onerror = () => {
       if (m.alt && el.getAttribute('src') !== m.alt) { m.photo = m.alt; delete m.alt; save(); el.src = m.photo; renderChat(); return; }
-      const w = el.parentElement.querySelector('.wait'); if (w) w.textContent = 'photo indisponible'; el.remove();
+      const w = el.parentElement.querySelector('.wait'); if (w) { w.textContent = m.desc ? `📷 ${m.desc}` : 'photo indisponible'; w.style.padding = '12px'; w.style.textAlign = 'center'; } el.remove(); console.warn('photo KO', el.src.slice(0, 200));
     };
   });
   root.querySelectorAll('video[data-i]').forEach((v) => {
@@ -1064,6 +1065,13 @@ $('#form').addEventListener('submit', (e) => {
   setTimeout(tryReply, 300);
 });
 
+// Le bouton envoyer marche du premier coup (sinon iOS ferme d'abord le clavier et le bouton bouge).
+document.querySelectorAll('.send').forEach((b) => {
+  b.type = 'button';
+  b.addEventListener('touchend', (e) => { e.preventDefault(); b.closest('form').requestSubmit(); }, { passive: false });
+  b.addEventListener('mousedown', (e) => e.preventDefault());
+  b.addEventListener('click', () => b.closest('form').requestSubmit());
+});
 // ---------- Appui long : réagir, répondre, copier, supprimer
 function setReply(kind, r) {
   replyTo[kind] = r;

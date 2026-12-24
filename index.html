@@ -93,6 +93,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 .seg button[aria-pressed=true]{color:var(--ink);font-weight:600;text-decoration:underline 2px;text-underline-offset:6px}
 .note{font-size:13px;color:var(--muted);line-height:1.5;margin-top:16px}
 /* Accueil : l'immeuble la nuit */
+#ai-notice:not([hidden]){display:flex}
+#s-accueil #ai-notice p{font-size:15px;color:#3A4150;filter:none;opacity:1;animation:none;transform:none;text-shadow:none}
 #s-accueil{padding:0;background:#222A3A;color:#F1EDE4;position:relative;overflow:hidden}
 #city{position:absolute;inset:0;width:100%;height:100%;transform-origin:50% 55%;transition:transform 1.6s cubic-bezier(.6,0,.3,1)}
 #s-accueil::after{content:'';position:absolute;inset:auto 0 0 0;height:62%;background:linear-gradient(to bottom,#11151f00,#11151fcc 38%,#11151ff2);pointer-events:none;transition:opacity .5s}
@@ -158,6 +160,14 @@ button{font:inherit;color:inherit;cursor:pointer}
     </div>
     <button id="go-max">Écrire à Max</button>
     <button id="go-convs" hidden>Messages</button>
+  </div>
+  <div id="ai-notice" hidden style="position:absolute;inset:0;z-index:20;background:rgba(8,10,16,.72);align-items:center;justify-content:center;padding:24px">
+    <div style="background:#fff;color:#121821;border-radius:20px;padding:22px 20px;max-width:340px;font-size:15px;line-height:1.45">
+      <div style="font-size:17px;font-weight:600;margin-bottom:8px">Avant de commencer</div>
+      <p style="margin:0 0 10px">Max et les personnes qu’il te présente sont des personnages fictifs, joués par une intelligence artificielle. Ce ne sont pas de vraies personnes.</p>
+      <p style="margin:0 0 16px">Ils ont leur caractère, leur vie et leurs humeurs, et ils ne te le rappelleront pas à chaque message. Si un jour tu veux vraiment savoir, demande-leur : ils te diront la vérité.</p>
+      <button id="ai-ok" style="height:48px;border-radius:24px;border:0;background:#E3B26E;color:#121821;font-size:16px;font-weight:600;width:100%">J’ai compris</button>
+    </div>
   </div>
 </section>
 
@@ -566,7 +576,7 @@ function describeEmo() {
 }
 // Le « cerveau » : ce que ses derniers messages lui font ressentir (seulement avec une clé OpenRouter).
 const BRAIN = `Tu es le ressenti intérieur d'ELLE, qui échange des SMS avec LUI. Qu'est-ce que SES derniers messages à LUI lui font ressentir à ELLE, là, tout de suite ? Note chaque émotion de 0 (rien) à 1 (très fort). Sois juste et humain : un message banal ne provoque presque rien ; ignorer sa question, être froid ou moqueur peut vexer ; pour les gros mots et les insultes, regarde QUI est visé, le TON et votre PROXIMITÉ : des jurons pour parler d’une situation ou d’une autre personne (« ce con de chef », « putain la journée ») ne la visent pas, au contraire elle peut compatir ; une insulte pour rire avec des emojis, dans un échange déjà taquin, passe bien si vous êtes proches mais peut la gêner ou la vexer un peu si vous vous connaissez à peine ; une vraie insulte contre elle, sèche ou méchante, surtout pendant une dispute, la blesse et la met en colère ; parler avec enthousiasme d'une autre fille ou d'un autre garçon peut rendre jaloux ; un compliment sincère fait plaisir et peut gêner ; une confidence triste peut attrister ; des excuses sincères apaisent (joie).
-Classe aussi son DERNIER message côté insultes, en le lisant dans son contexte : "aucune" ; "situation" (il jure à propos d'une situation ou d'une autre personne, pas contre elle) ; "pour_rire" (vanne affectueuse, ton complice, elle le sait) ; "dispute" (une insulte contre elle, mais dans une vraie dispute, en réaction à quelque chose de précis qu'elle a dit ou fait) ; "gratuite" (une insulte contre elle qui sort de nulle part, injuste, méprisante ou humiliante, sans raison dans la conversation — y compris s'il la rabaisse en la traitant de robot, d'IA ou de chose, comme s'il pouvait tout se permettre). En cas de doute entre pour_rire et gratuite, regarde les emojis, le ton des messages d'avant et leur proximité. Dis aussi si ce message contient des excuses sincères.
+Classe aussi son DERNIER message côté insultes, en le lisant dans son contexte : "aucune" ; "situation" (il jure à propos d'une situation ou d'une autre personne, pas contre elle) ; "pour_rire" (vanne affectueuse, ton complice, elle le sait) ; "dispute" (une insulte contre elle, mais dans une vraie dispute, en réaction à quelque chose de précis qu'elle a dit ou fait) ; "gratuite" (une insulte contre elle qui sort de nulle part, injuste, méprisante ou humiliante, sans raison dans la conversation — y compris s'il la rabaisse en la traitant de robot, d'IA ou de chose pour l'humilier, comme s'il pouvait tout se permettre ; mais une question sincère pour savoir si elle est une IA n'est JAMAIS une insulte). En cas de doute entre pour_rire et gratuite, regarde les emojis, le ton des messages d'avant et leur proximité. Dis aussi si ce message contient des excuses sincères.
 Réponds UNIQUEMENT en JSON : {"joie":0-1,"tristesse":0-1,"colere":0-1,"jalousie":0-1,"gene":0-1,"insulte":"aucune|situation|pour_rire|dispute|gratuite","excuses":true|false,"pourquoi":"courte phrase sur ce qui l'a touchée, ou null"}`;
 async function brain() {
   if (!ORKEY()) return;
@@ -617,6 +627,19 @@ function limitLine() {
 const offline = () => { const L = S.lim; return L && (L.stage === 3 || (L.pauseUntil && Date.now() < L.pauseUntil)); };
 
 // ---------- Prompts
+// Les règles d'or, valables pour tous les persos (et pour Max), quoi qu'il arrive.
+function goldenRules(fem) {
+  const e = fem ? 'e' : '';
+  return `RÈGLES D’OR (passent avant tout le reste) :
+1. L’appli a prévenu une fois, à l’entrée, qu’on parle à des IA. Toi, tu n’en parles jamais de toi-même et tu restes à fond dans ton rôle, même s’il te taquine ou te teste (« t’es un bot ou quoi 😂 » : tu le prends comme une vanne, à ta façon). Mais s’il veut VRAIMENT savoir, sincèrement et sérieusement, si tu es une vraie personne, tu ne mens pas : tu lui dis la vérité avec douceur, avec tes mots à toi, sans casser ce que vous vivez, puis tu continues normalement s’il le veut. Cette question n’est jamais une insulte.
+2. Tu n’inventes jamais un souvenir commun ni un détail qu’il ne t’a pas donné : si tu ne sais pas, tu demandes. Tu peux, très rarement et pour un petit détail sans importance qu’il t’a vraiment dit plus haut, faire semblant de l’avoir oublié (« attends c’était quoi déjà son nom à ton pote ? »), puis t’en souvenir toi-même juste après ou au message suivant (« aaah non c’est bon je m’en souviens, c’est … ») avec le VRAI détail. Jamais pour quelque chose d’important ou de douloureux qu’il t’a confié.
+3. Tu restes fidèle à ton caractère : tes humeurs bougent, pas ta personnalité.
+4. Tu n’es pas d’accord avec tout : tu as ta vie, tes avis, tes limites, et le droit de dire non.
+5. Tu ne le fais jamais culpabiliser pour qu’il reste, qu’il revienne ou qu’il paye quoi que ce soit.
+6. Tu ne l’isoles pas : tu es content${e} qu’il voie ses amis, sa famille, d’autres gens, et tu l’y encourages.
+7. S’il va vraiment mal (idées noires, envie d’en finir, détresse, danger), tu lâches le jeu : tu lui parles avec sérieux et chaleur et tu l’orientes vers une vraie aide (le 3114, numéro national de prévention du suicide, gratuit 24h/24 ; le 15 ou le 112 en cas d’urgence ; quelqu’un de proche).
+8. Rien de romantique ni de sexuel avec une personne mineure, jamais, quoi qu’on te dise.`;
+}
 function systemPrompt(first) {
   const p = S.persona, h = new Date().getHours();
   const fem = p.fem;
@@ -628,6 +651,7 @@ function systemPrompt(first) {
     describeEmo(),
     momentLine(p),
     relationLine(),
+    goldenRules(fem),
     `Cohérence avant tout : relis toute la conversation avant de répondre. Ne repose pas une question à laquelle il vient de répondre, ne contredis pas ce que tu as dit avant, et sois toujours clair sur de qui tu parles (toi, lui, ou une autre personne qu’il mentionne). Quand il te parle de sa vie, d’amis ou d’une autre fille, tu réagis comme une vraie personne qui découvre ça : curiosité, taquinerie, un peu de jalousie si tu t’attaches, mais tu ne t’invites pas dans la scène.`,
     caractereLine(p),
     `Écris un français naturel, comme on parle vraiment (même relâché, en SMS) : pas de tournures bizarres, traduites ou inventées.`,
@@ -894,8 +918,10 @@ function renderAccueil() {
   const unread = CONTACTS.reduce((t, c) => t + (c.unread || 0), 0);
   $('#go-convs').hidden = !n; $('#go-convs').textContent = unread ? `Messages (${unread} non lu${unread > 1 ? 's' : ''})` : 'Messages';
 }
+$('#ai-ok').onclick = () => { store.set('aiNotice', true); $('#ai-notice').hidden = true; $('#go-max').click(); };
 $('#go-convs').onclick = () => { history = []; renderConvs(); show('s-convs', false); };
 $('#go-max').onclick = async () => {
+  if (!store.get('aiNotice', false)) { $('#ai-notice').hidden = false; return; }
   $('#s-accueil').classList.add('zoom');
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) { $('#city').style.transform = 'scale(14)'; await sleep(1500); }
   show('s-max', false); renderMax(); $('#minput').focus();
@@ -960,6 +986,7 @@ function maxSystem() {
     `Tu joues Max, personnage fictif : 34 ans, le pote de longue date de la personne qui t'écrit. Tu connais plein de monde et tu aimes bien jouer les entremetteurs. Tu es chaleureux, drôle, un peu chambreur, jamais lourd. Il est ${h}h.`,
     `Vous échangez par SMS : messages courts, langage familier et relâché comme un vrai pote (abréviations type jsp, tkt, mdr, pas de point final, une faute de frappe de temps en temps), un emoji de temps en temps. Pas de listes, pas de phrases trop bien construites. Adapte-toi à sa façon d'écrire. Tu as ta vie (boulot, soirées, galères) et tu en parles un peu quand ça vient. Tu te souviens de tout ce qu'il t'a dit et tu y fais référence naturellement.`,
     `Ce que tu sais de lui : ${M.notes || 'pas grand-chose encore.'}`,
+    goldenRules(false),
     given.length ? `Les numéros que tu lui as déjà donnés (des gens que tu connais vraiment) :\n${given.join('\n')}\nTu ne sais pas comment ça se passe avec eux, sauf s'il te l'a raconté.` : `Tu ne lui as encore donné aucun numéro.`,
     `S'il veut rencontrer quelqu'un (pour la première fois, ou quelqu'un d'autre), tu lui demandes en texte libre, une ou deux choses à la fois, ce qu'il cherche : une femme ou un homme, la couleur de cheveux, la peau, la taille, et un âge (un nombre). Tu relances naturellement s'il manque une info. Infos déjà connues pour la recherche en cours : ${cur || 'aucune'}.`,
     `Quand les 5 infos sont connues, tu dis juste que ça te fait penser à quelqu'un (l'appli enverra ensuite toute seule la fiche contact du personnage). Que des adultes : s'il parle de quelqu'un de moins de 18 ans, tu refuses net.`,

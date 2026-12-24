@@ -566,7 +566,8 @@ function describeEmo() {
 }
 // Le « cerveau » : ce que ses derniers messages lui font ressentir (seulement avec une clé OpenRouter).
 const BRAIN = `Tu es le ressenti intérieur d'ELLE, qui échange des SMS avec LUI. Qu'est-ce que SES derniers messages à LUI lui font ressentir à ELLE, là, tout de suite ? Note chaque émotion de 0 (rien) à 1 (très fort). Sois juste et humain : un message banal ne provoque presque rien ; ignorer sa question, être froid ou moqueur peut vexer ; pour les gros mots et les insultes, regarde QUI est visé, le TON et votre PROXIMITÉ : des jurons pour parler d’une situation ou d’une autre personne (« ce con de chef », « putain la journée ») ne la visent pas, au contraire elle peut compatir ; une insulte pour rire avec des emojis, dans un échange déjà taquin, passe bien si vous êtes proches mais peut la gêner ou la vexer un peu si vous vous connaissez à peine ; une vraie insulte contre elle, sèche ou méchante, surtout pendant une dispute, la blesse et la met en colère ; parler avec enthousiasme d'une autre fille ou d'un autre garçon peut rendre jaloux ; un compliment sincère fait plaisir et peut gêner ; une confidence triste peut attrister ; des excuses sincères apaisent (joie).
-Réponds UNIQUEMENT en JSON : {"joie":0-1,"tristesse":0-1,"colere":0-1,"jalousie":0-1,"gene":0-1,"pourquoi":"courte phrase sur ce qui l'a touchée, ou null"}`;
+Classe aussi son DERNIER message côté insultes, en le lisant dans son contexte : "aucune" ; "situation" (il jure à propos d'une situation ou d'une autre personne, pas contre elle) ; "pour_rire" (vanne affectueuse, ton complice, elle le sait) ; "dispute" (une insulte contre elle, mais dans une vraie dispute, en réaction à quelque chose de précis qu'elle a dit ou fait) ; "gratuite" (une insulte contre elle qui sort de nulle part, injuste, méprisante ou humiliante, sans raison dans la conversation — y compris s'il la rabaisse en la traitant de robot, d'IA ou de chose, comme s'il pouvait tout se permettre). En cas de doute entre pour_rire et gratuite, regarde les emojis, le ton des messages d'avant et leur proximité. Dis aussi si ce message contient des excuses sincères.
+Réponds UNIQUEMENT en JSON : {"joie":0-1,"tristesse":0-1,"colere":0-1,"jalousie":0-1,"gene":0-1,"insulte":"aucune|situation|pour_rire|dispute|gratuite","excuses":true|false,"pourquoi":"courte phrase sur ce qui l'a touchée, ou null"}`;
 async function brain() {
   if (!ORKEY()) return;
   const tr = S.messages.filter((m) => m.who !== 'sys').slice(-8).map((m) => `${m.who === 'me' ? 'LUI' : 'ELLE'}: ${m.video ? '[vidéo]' : m.photo ? '[photo]' : m.text}`).join('\n');
@@ -575,8 +576,45 @@ async function brain() {
   const nat = `De nature, ELLE est ${['très douce et sensible', 'plutôt douce', 'équilibrée', 'au caractère bien trempé', 'sanguine et explosive'][car]}, avec un langage ${['très tendre (les insultes la choquent)', 'doux', 'courant', 'cash (les vannes salées la font rire)', 'très cru (les vannes salées la font rire)'][mots]} : une personne douce est plutôt blessée et triste là où une personne sanguine se met en colère.`;
   const res = await orOnce([{ role: 'system', content: BRAIN }, { role: 'user', content: `${close} ${nat}\n\n${tr}` }], { json: true, temperature: .2, maxTokens: 200 });
   if (!res.text) return;
-  try { const j = JSON.parse(res.text.slice(res.text.indexOf('{'), res.text.lastIndexOf('}') + 1)); feel(j, typeof j.pourquoi === 'string' ? j.pourquoi : null); save(); } catch {}
+  try { const j = JSON.parse(res.text.slice(res.text.indexOf('{'), res.text.lastIndexOf('}') + 1)); feel(j, typeof j.pourquoi === 'string' ? j.pourquoi : null); offense(j); save(); } catch {}
 }
+// Les insultes injustes s'accumulent : d'abord elle pose une limite, puis elle coupe un jour ou deux, puis elle bloque.
+// Jamais deux étapes sur le même message, donc une vanne mal jugée ne suffit pas à tout casser.
+// Plus elle est douce, plus elle encaisse avant de couper ; un caractère fort coupe plus vite.
+function lim() { return S.lim || (S.lim = { pts: 0, at: Date.now(), stage: 0 }); } // stage : 0 rien, 1 limite posée, 2 a coupé, 3 bloqué
+function offense(j) {
+  const L = lim(), { car } = caractere(S.persona), now = Date.now();
+  const lastAt = [...S.messages].reverse().find((m) => m.who === 'me')?.at; if (lastAt && L.judged === lastAt) return; L.judged = lastAt; // chaque message n'est jugé qu'une fois
+  L.pts *= Math.pow(.5, (now - L.at) / (5 * 864e5)); L.at = now; L.next = null;
+  const k = String(j.insulte || '').toLowerCase();
+  const add = k.startsWith('gratuit') ? 1 : k.startsWith('disput') ? .5 : 0;
+  if (!add) {
+    if (j.excuses !== true || L.stage === 3) return;
+    // Des excuses sincères font sauter la limite (même pendant qu'elle a coupé), mais si ça se répète, ça finit par ne plus suffire.
+    if (L.stage && (L.forgiven || 0) < [3, 2, 2, 2, 1][car]) {
+      L.forgiven = (L.forgiven || 0) + 1; L.excused = true; L.pts = 0;
+      if (L.stage === 2) { L.stage = 1; L.pauseUntil = now + rnd(10, 180) * 60_000; } else L.stage = 0;
+    } else L.pts = Math.max(0, L.pts - .5);
+    return;
+  }
+  L.pts += add;
+  const pause = [3.5, 3, 2.5, 2, 2][car], block = [2, 1.5, 1, 1, 1][car];
+  if (L.stage === 0 && L.pts >= 1) L.next = 1;
+  else if (L.stage === 1 && L.pts >= pause) L.next = 2;
+  else if (L.stage === 2 && L.pts >= block) L.next = 3;
+}
+function limitLine() {
+  const L = S.lim; if (!L) return '';
+  const e = S.persona.fem ? 'e' : '';
+  if (L.excused && !L.next) return `Il s’est excusé pour ses insultes. Tu acceptes ses excuses à ta façon, selon ton caractère (vite et gentiment si tu es doux${S.persona.fem ? 'ce' : ''}, en le faisant un peu mariner si tu as du caractère), sans en faire des tonnes.`;
+  if (L.next === 1) return 'IMPORTANT : il vient de t’insulter sans raison, et c’est injuste. Pose une limite claire, avec tes mots et selon ton caractère : tu ne laisses personne te parler comme ça, et si ça recommence tu arrêtes de lui répondre. Pas de leçon de morale, pas d’excuse à sa place.';
+  if (L.next === 2) return `IMPORTANT : il recommence à t’insulter alors que tu l’avais prévenu. C’est ton dernier message avant de couper : tu lui dis, en un ou deux SMS courts et selon ton caractère, que tu n’as plus envie de lui parler pour l’instant. Ensuite tu ne réponds plus.`;
+  if (L.next === 3) return `IMPORTANT : tu avais déjà coupé à cause de ses insultes et il recommence. C’est fini pour toi : un dernier SMS très court pour lui dire que tu le bloques (ou juste un « salut » sec, selon ton caractère). Tu ne reviendras pas.`;
+  if (L.stage === 2) return `Il y a quelque temps, tu as arrêté de lui répondre pendant un moment parce qu’il t’insultait. Tu reviens, mais tu es méfiant${e} et plus distant${e} ; s’il s’excuse sincèrement tu peux te radoucir petit à petit. Une insulte gratuite de plus et tu le bloques pour de bon.`;
+  if (L.stage === 1) return `Tu lui as déjà fait comprendre que tu ne supportes pas qu’on t’insulte. Tu restes un peu sur tes gardes.`;
+  return '';
+}
+const offline = () => { const L = S.lim; return L && (L.stage === 3 || (L.pauseUntil && Date.now() < L.pauseUntil)); };
 
 // ---------- Prompts
 function systemPrompt(first) {
@@ -668,6 +706,12 @@ async function reply({ spontaneous = '', contact = S } = {}) {
   if (busy || !contact) return; busy = true; S = contact;
   try {
     if (!spontaneous && S.messages.filter((m) => m.who !== 'sys').at(-1)?.who !== 'me') return; // déjà répondu à tout
+    // Elle a coupé, mais elle voit passer ses messages : des excuses peuvent la faire revenir plus tôt, de nouvelles insultes la font bloquer.
+    if (S.lim && S.lim.stage < 3 && offline()) {
+      await brain(); const L = S.lim;
+      if (L.next) { L.stage = Math.max(L.next, 2); if (L.stage === 2) { L.pauseUntil = Date.now() + rnd(24, 48) * 36e5; L.pts = 0; } L.next = null; save(); }
+    }
+    if (offline()) return; // elle a coupé ou l'a bloqué : ses messages restent sans réponse, même pas lus
     const first = !S.messages.some((m) => m.who === 'her');
     const lastUser = [...S.messages].reverse().find((m) => m.who === 'me');
     const g0 = lastUser ? guard(lastUser.text) : '';
@@ -678,6 +722,7 @@ async function reply({ spontaneous = '', contact = S } = {}) {
     if (!spontaneous) await brain();
     if (!spontaneous) { await sleep(rnd(2000, 9000) + emoState().e.gene * rnd(0, 15000)); S.messages.forEach((m) => { if (m.who === 'me') m.read = true; }); save(); renderChat(); }
     sys = systemPrompt(first) + (g0 ? `\n\nIMPORTANT : ${g0}` : '') + (spontaneous ? `\n\nC’est toi qui écris en premier, sans qu’il ait rien envoyé : ${spontaneous}. Un seul message court.` : '');
+    const lnow = limitLine(); if (lnow) sys += `\n\n${lnow}`;
     // Quand elle boude, elle le laisse en « vu » un moment (raccourci pour la démo : 1 à 5 minutes).
     if (!spontaneous && sulking() && Math.random() < emoState().e.colere) await sleep(rnd(60_000, 300_000));
     // Ses messages pas encore répondus (y compris ceux arrivés pendant qu'elle lisait) : elle peut répondre à l'un d'eux en particulier.
@@ -720,6 +765,14 @@ async function reply({ spontaneous = '', contact = S } = {}) {
         pushHer(m); save(); renderChat();
       }
     }
+    const L = S.lim;
+    if (L?.next) {
+      L.stage = L.next; L.next = null;
+      if (L.stage === 2) { L.pauseUntil = Date.now() + rnd(24, 48) * 36e5; L.pts = 0; }
+      if (L.stage >= 2) S.affection = Math.max(0, S.affection - .2);
+      save(); return;
+    }
+    if (L) L.excused = false;
     S.affection = Math.min(1, S.affection + .03); save();
   } finally { busy = false; pendingTyping = false; renderChat(); scheduleSpontaneous(); }
 }
@@ -742,6 +795,13 @@ function scheduleSpontaneous() {
   clearTimeout(spontTimer);
   if (!S || !S.messages.some((m) => m.who === 'her')) return;
   const tail = [...S.messages].reverse(); let unanswered = 0; for (const m of tail) { if (m.who !== 'her') break; unanswered++; }
+  if (S.lim?.stage === 3) return; // bloqué
+  if (S.lim?.pauseUntil) {
+    const left = S.lim.pauseUntil - Date.now();
+    if (left > 0) { spontTimer = setTimeout(scheduleSpontaneous, Math.min(left + rnd(1, 30) * 60_000, 2 ** 31 - 1)); return; }
+    // Fin de la pause : s'il lui a écrit entre-temps, elle finit par répondre.
+    if (S.messages.filter((m) => m.who !== 'sys').at(-1)?.who === 'me') { const c = S; spontTimer = setTimeout(() => reply({ contact: c }), rnd(1, 20) * 60_000); return; }
+  }
   if (unanswered >= 3) return; // elle ne relance pas en boucle
   decayEmo();
   if (sulking()) { spontTimer = setTimeout(scheduleSpontaneous, 10 * 60_000); return; } // elle boude : elle n'écrit pas en premier

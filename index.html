@@ -703,12 +703,24 @@ function refUrl() {
 }
 // Une photo : avec clé, à partir du visage de référence (klein) ; sinon, description seule.
 // « alt » sert de secours si la version avec référence ne charge pas.
-function photoUrls(scene) {
+// Jamais un autre visage : si la version avec référence échoue, on réessaie avec la référence (autre tirage), pas sans.
+function photoUrls(scene, flaw) {
   const seed = (S.persona.seed + S.messages.length * 7919) % 1_000_000;
-  const plain = imageUrl(photoPrompt(scene), seed, '&model=tongyi-mai/z-image-turbo');
-  if (!KEY()) return { photo: plain };
-  const withRef = imageUrl(photoPrompt(scene, true), seed, `&model=black-forest-labs/flux.2-klein-4b&image=${encodeURIComponent(refUrl())}`);
-  return { photo: withRef, alt: plain };
+  if (!KEY()) return { photo: imageUrl(photoPrompt(scene, false, flaw), seed, '&model=tongyi-mai/z-image-turbo') };
+  const ref = (sd) => imageUrl(photoPrompt(scene, true, flaw), sd, `&model=black-forest-labs/flux.2-klein-4b&image=${encodeURIComponent(refUrl())}`);
+  return { photo: ref(seed), alt: ref((seed + 104729) % 1_000_000) };
+}
+// Un seul défaut par photo, qui colle à la scène et à l'heure, jamais le même que les deux photos d'avant.
+// Environ une photo sur trois est simplement réussie. Le flou reste rare.
+function pickFlaw(scene) {
+  const p = S.persona, h = new Date().getHours(), night = h >= 21 || h < 7, moving = /walk|street|outside|running|bus|train|car|dehors|marche|rue|court|sport|danc/i.test(scene);
+  const recent = p.lastFlaws || [];
+  const w = { none: 3.2 + p.photoQuality * 2, tilted: 1.4, crop: 1.2, dark: night ? 2.2 : .5, flash: night ? 1.6 : .3, backlit: night ? .1 : 1.2, blur: moving ? .9 : .25, grain: night ? 1 : .3 };
+  for (const k of recent) if (k !== 'none') w[k] = 0;
+  if (recent[0] === 'blur' || recent[1] === 'blur') w.blur = 0;
+  const tot = Object.values(w).reduce((a, b) => a + b, 0); let x = Math.random() * tot, f = 'none';
+  for (const k in w) { x -= w[k]; if (x <= 0) { f = k; break; } }
+  p.lastFlaws = [f, ...recent].slice(0, 2); return f;
 }
 // Vidéo courte (quelques secondes) animée à partir d'une photo d'elle : même visage.
 // Les modèles vidéo de Pollinations sont payants (crédits) : si ça échoue, elle envoie la photo à la place.
@@ -717,13 +729,14 @@ function videoUrl(scene, startImage) {
   return `https://gen.pollinations.ai/video/${q}?model=alibaba/wan-2.2-fast&duration=5&aspectRatio=9:16&image=${encodeURIComponent(startImage)}&key=${encodeURIComponent(KEY())}`;
 }
 // Défauts « téléphone » propres à chaque photo : sous-exposée, de travers, un peu floue, du grain.
-function photoFx() {
-  const r = Math.random, q = S.persona.photoQuality, h = new Date().getHours(), night = h >= 21 || h < 7;
+function photoFx(flaw = 'none') {
+  const h = new Date().getHours(), night = h >= 21 || h < 7;
   return {
-    rot: +(rnd(-2.5, 2.5) * (1 - q * .6)).toFixed(2), zoom: +rnd(1.06, 1.12).toFixed(3), // le zoom cache aussi le petit logo dans le coin
-    br: +(night ? rnd(.72, .9) : rnd(.85, 1.02)).toFixed(2), ct: +rnd(.9, 1.05).toFixed(2), sat: +rnd(.85, 1.05).toFixed(2),
-    warm: +(night ? rnd(.08, .22) : rnd(0, .08)).toFixed(2), blur: +(r() < .35 - q * .25 ? rnd(.3, .8) : rnd(0, .25)).toFixed(2),
-    grain: +((night ? .35 : .18) + rnd(0, .15) - q * .1).toFixed(2),
+    rot: +(flaw === 'tilted' ? rnd(1.2, 3) * (Math.random() < .5 ? -1 : 1) : rnd(-.4, .4)).toFixed(2), zoom: +rnd(1.04, 1.06).toFixed(3), // le zoom cache aussi le petit logo dans le coin
+    br: +(flaw === 'dark' ? rnd(.68, .8) : flaw === 'flash' ? rnd(1.02, 1.1) : night ? rnd(.88, .96) : rnd(.95, 1.03)).toFixed(2),
+    ct: +(flaw === 'flash' ? rnd(1.05, 1.15) : rnd(.95, 1.04)).toFixed(2), sat: +rnd(.9, 1.04).toFixed(2),
+    warm: +(night ? rnd(.05, .15) : rnd(0, .05)).toFixed(2), blur: +(flaw === 'blur' ? rnd(.4, .8) : 0).toFixed(2),
+    grain: +(flaw === 'grain' || flaw === 'dark' ? rnd(.3, .45) : rnd(.05, .12)).toFixed(2),
   };
 }
 const fxStyle = (f) => f ? `--rot:${f.rot}deg;--zoom:${f.zoom};--br:${f.br};--ct:${f.ct};--sat:${f.sat};--warm:${f.warm};--blur:${f.blur}px;--grain:${f.grain}` : '';
@@ -964,14 +977,10 @@ function relationLine() {
   const since = days < 1 ? 'aujourd’hui même' : days < 2 ? 'hier' : `il y a ${days} jours`;
   return `Vous vous parlez uniquement par SMS, depuis ${since} : il a eu ton numéro par un ami et vous ne vous êtes jamais vus. Vous n’avez AUCUN passé commun en dehors de cette conversation, donc pas de « t’as toujours… », « comme d’hab », ni de souvenirs inventés : tu ne connais de lui que ce qu’il t’a écrit.`;
 }
-function photoPrompt(scene, withRef = false) {
+function photoPrompt(scene, withRef = false, flaw = 'none') {
   const p = S.persona, r = Math.random, q = p.photoQuality, h = new Date().getHours();
   const light = h >= 22 || h < 6 ? 'at night, dim room lit by a single lamp or the phone screen' : h >= 18 ? 'in the evening, warm indoor light' : h < 9 ? 'early morning light' : 'daytime';
-  const flaws = [];
-  if (r() < .7 - q * .4) flaws.push(pick(r, ['slightly tilted framing', 'awkward crop', 'off-center composition']));
-  if (r() < .6 - q * .4) flaws.push(pick(r, ['underexposed indoor lighting', 'harsh phone flash', 'warm lamp lighting', 'backlit by a window']));
-  if (r() < .4 - q * .3) flaws.push('slight motion blur');
-  if (r() < .8 - q * .3) flaws.push('phone camera noise, grainy');
+  const flaws = [{ none: 'sharp focus, well exposed', tilted: 'slightly tilted framing, sharp focus', crop: pick(r, ['awkward crop, head partly cut off', 'off-center composition']) + ', sharp focus', dark: 'underexposed, dim lighting, sharp focus', flash: 'harsh direct phone flash, sharp focus', backlit: 'backlit by a window, face a bit dark, sharp focus', blur: 'slight motion blur', grain: 'grainy phone camera noise in low light, sharp focus' }[flaw] || 'sharp focus'];
   const kind = pick(r, ['casual selfie taken at arm’s length', 'mirror selfie, phone visible', 'photo taken by a friend', 'quick snapshot']);
   const apparent = Math.max(21, p.age); // toujours clairement adulte, même pour 18-20 ans
   const who = withRef
@@ -1041,7 +1050,7 @@ async function reply({ spontaneous = '', contact = S } = {}) {
       else {
         if (!KEY()) { const wait = lastImage + 46_000 - Date.now(); if (wait > 0) await sleep(wait); }
         lastImage = Date.now();
-        const m = { ...photoUrls(scene.slice(0, 200)), desc: scene.slice(0, 200), fx: photoFx(), at: Date.now() };
+        const flaw = pickFlaw(scene); const m = { ...photoUrls(scene.slice(0, 200), flaw), desc: scene.slice(0, 200), fx: photoFx(flaw), flaw, at: Date.now() };
         if (video) m.video = videoUrl(scene.slice(0, 200), m.photo);
         pushHer(m); save(); renderChat();
       }

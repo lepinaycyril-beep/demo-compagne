@@ -461,8 +461,19 @@ let V = null; // le contact affiché à l'écran
 const replyTo = { chat: null, max: null };
 const save = () => store.set('contacts', CONTACTS);
 const visible = (m, since) => !m.deleted && m.at > (since || 0);
+// Voix du perso : tirée une seule fois à la création, selon son âge et son sexe, puis gardée pour toujours.
+// Catalogue des 50 voix (casting/voix.json : n°, tranche, sexe). Les voix validées par Cyril (1 à 22) passent en premier.
+const VOIX = [[1,18,"f"],[2,18,"f"],[3,30,"f"],[4,18,"f"],[5,40,"f"],[6,30,"h"],[7,30,"h"],[8,40,"h"],[9,30,"h"],[10,18,"f"],[11,18,"f"],[12,18,"h"],[13,18,"h"],[14,18,"h"],[15,18,"h"],[16,18,"h"],[17,30,"f"],[18,30,"f"],[19,30,"f"],[20,30,"f"],[21,30,"h"],[22,30,"h"],[23,40,"f"],[25,40,"f"],[26,40,"f"],[27,40,"h"],[28,40,"h"],[30,40,"h"],[31,50,"f"],[32,50,"f"],[34,50,"f"],[35,50,"f"],[36,50,"h"],[38,50,"h"],[39,50,"h"],[40,50,"h"],[41,60,"f"],[42,60,"f"],[43,60,"f"],[45,60,"f"],[46,60,"h"],[47,60,"h"],[49,60,"h"],[50,60,"h"],[33,50,"f"],[37,50,"h"],[44,60,"f"],[48,60,"h"],[24,40,"f"],[29,40,"h"]];
+const VOIX_OK = 22;
+function tirerVoix(age, sexe, prises) {
+  const tr = age < 30 ? 18 : Math.min(60, Math.floor(age / 10) * 10);
+  const pos = VOIX.filter(([, t, x]) => t === tr && x === sexe), libres = pos.filter(([n]) => !prises.includes(n));
+  const ok = libres.filter(([n]) => n <= VOIX_OK), choix = ok.length ? ok : libres.length ? libres : pos;
+  return choix.length ? choix[Math.floor(Math.random() * choix.length)][0] : null;
+}
 function newContact(crit) {
-  const c = { id: 'c' + Date.now() + Math.floor(Math.random() * 1000), persona: makePersona(crit), messages: [], nameRevealed: false, affection: .05, lastUserAt: 0, rel: crit.rel === 'amitie' ? 'amitie' : 'amour' };
+  const persona = makePersona(crit); persona.voix = tirerVoix(persona.age, persona.fem ? 'f' : 'h', CONTACTS.map((x) => x.persona?.voix).filter(Boolean));
+  const c = { id: 'c' + Date.now() + Math.floor(Math.random() * 1000), persona, messages: [], nameRevealed: false, affection: .05, lastUserAt: 0, rel: crit.rel === 'amitie' ? 'amitie' : 'amour' };
   CONTACTS.push(c); save(); return c;
 }
 function openContact(c) { V = c; c.unread = 0; save(); history = []; setReply('chat', null); show('chat', false); renderChat(); }

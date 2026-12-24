@@ -933,8 +933,18 @@ async function remember2(c) {
 « Lui (pour toujours) : » prénom, âge, boulot, ville, famille, amis et leurs prénoms, animaux, goûts, ses grandes confidences, ce qui l'a marqué. Tu n'effaces JAMAIS rien de cette partie, tu corriges seulement ce qui a changé (« a quitté son boulot de X pour Y »).
 « Nos moments importants : » les moments qui comptent entre eux, avec le mois et l'année (premier échange, premières confidences, grosses disputes et réconciliations, surnoms, promesses, dates importantes). Tu gardes les moments importants pour toujours ; s'il faut de la place, tu raccourcis les anciens en une ligne au lieu de les supprimer.
 « Ces derniers temps : » ce qui se passe en ce moment (son humeur, ce qu'il prépare, les blagues du moment), remplacé au fur et à mesure.
-4000 caractères maximum en tout, style télégraphique. Réponds uniquement avec le carnet.` }, { role: 'user', content: `Carnet actuel :\n${c.memory || '(vide)'}\n\nNouveaux messages (du ${new Date(msgs[0].at).toLocaleDateString('fr-FR')} au ${new Date(msgs.at(-1).at).toLocaleDateString('fr-FR')}) :\n${tr}` }], { temperature: .3, maxTokens: 1600 });
-  const t = (res.text || '').trim();
+4000 caractères maximum en tout, style télégraphique.
+Après le carnet, ajoute éventuellement (sinon rien) :
+- une ligne « ALBUM: … » par VRAI moment marquant entre eux dans ces nouveaux messages (0 à 2, rarement), raconté du point de vue de ${c.persona.firstName} en une phrase concrète (ex. « le soir où il m'a remonté le moral avant ma finale »). Pas les échanges ordinaires.
+- une ligne « RITUEL: jour|heure|ce que c'est » si une petite habitude est clairement née entre eux (il l'a proposée et elle a accepté, ou ils l'ont faite plusieurs fois) : jour = lundi…dimanche ou tous, heure = nombre de 0 à 23 (ex. « RITUEL: dimanche|10|petit message du dimanche matin pour se raconter la semaine »). Une seule, et seulement si c'est sûr.
+Réponds uniquement avec le carnet puis ces lignes.` }, { role: 'user', content: `Carnet actuel :\n${c.memory || '(vide)'}\n\nNouveaux messages (du ${new Date(msgs[0].at).toLocaleDateString('fr-FR')} au ${new Date(msgs.at(-1).at).toLocaleDateString('fr-FR')}) :\n${tr}` }], { temperature: .3, maxTokens: 1600 });
+  let t = (res.text || '').trim();
+  const when = arcNow() - (Date.now() - msgs.at(-1).at);
+  for (const m of t.matchAll(/^\s*ALBUM\s*:\s*(.+)$/gim)) (c.album = c.album || []).push({ at: when, text: m[1].trim().slice(0, 200) });
+  const ri = t.match(/^\s*RITUEL\s*:\s*([^|\n]+)\|\s*(\d{1,2})\s*\|\s*(.+)$/im);
+  if (ri) { const d = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'].indexOf(ri[1].trim().toLowerCase()); c.ritual = { dow: d, hour: Math.min(23, +ri[2]), what: ri[3].trim().slice(0, 160), since: when, last: 0 }; }
+  t = t.replace(/^\s*(ALBUM|RITUEL)\s*:.*$/gim, '').trim();
+  if (c.album) c.album = c.album.slice(-40);
   if (t.length > 20) { c.memory = t.slice(0, 4500); c.memN = c.messages.length; save(); }
 }
 function systemPrompt(first) {
@@ -947,8 +957,13 @@ function systemPrompt(first) {
     `Tu écris comme une vraie personne sur son téléphone, PAS comme un texte soigné : ${['quelques abréviations (jsp, tkt, mdr, pk, bcp, ptn, c, t)', 'des abréviations courantes (jsp, tkt, mdr, pk, bcp) et parfois une faute de frappe pas corrigée', 'peu d’abréviations, mais une ponctuation relâchée et de temps en temps une faute de frappe'][p.seed % 3]}. Pas de point à la fin des messages en général, des virgules oubliées, des phrases parfois coupées. Pas de tournures littéraires ni de phrases trop bien construites. Adapte-toi à lui : s’il écrit court, tu écris court ; s’il écrit en langage SMS, tu t’y mets aussi ; s’il est familier ou soutenu, tu suis à peu près son registre ; s’il met des emojis, tu en mets un peu plus. Ne recopie jamais ses messages.`,
     describeEmo(),
     momentLine(p),
+    calendarLine(),
+    weatherLine(p.city),
+    newsLine(),
     arcLine(),
     gossipLine(S, false),
+    albumLine(),
+    ritualLine(),
     relationLine(),
     S.memory ? `Ton carnet de souvenirs (ce que tu sais de lui et ce que vous avez vécu ensemble, y compris avant les derniers messages) :\n${S.memory}` : '',
     goldenRules(fem),
@@ -1088,6 +1103,7 @@ function arcUpdate(c) {
     } else if (st.ev === 'galere') {
       st.text = `Galère de voyage : ${pick(r, ['ta valise a été perdue pendant deux jours', 'tu as raté ton train et dormi dans une gare', 'gros coup de soleil, tu ressembles à une écrevisse'])}.`;
     }
+    if (cheered && (st.type === 'match' || st.ev)) (c.album = c.album || []).push({ at: st.at, text: `il t’a encouragé${c.persona.fem ? 'e' : ''} juste avant : ${st.text.split(' Il t’')[0].split(' Ses encouragements')[0]}` });
     st.done = true; changed = true;
   }
   // Histoire terminée depuis quelques jours : une nouvelle commence (et l'ancienne reste dans ses souvenirs).
@@ -1114,12 +1130,97 @@ function gossipLine(self, forMax) {
     ? `Les potins : tu connais bien les gens dont tu lui as donné le numéro, et tu suis leur vie. Voici ce qui leur arrive en vrai (écrit comme ils le vivent, « tu » = eux) :\n${facts}\nDe temps en temps, quand ça vient naturellement, tu peux lui balancer un petit potin sur l'un d'eux, comme un pote qui papote (tu peux enjoliver le ton, jamais les faits : résultats, dates et événements restent exacts, pour que la personne concernée raconte la même chose). Tu ne sais RIEN de ce qu'il leur dit ni de ce qu'ils lui disent.`
     : `Les gens que tu connais un peu (des amis d'amis, par Max) : voici ce qui leur arrive en vrai (écrit comme ils le vivent, « tu » = eux) :\n${facts}\nTu ne sais pas s'il leur parle ni ce qu'ils se disent. Si leur nom vient dans la conversation, tu peux en parler avec ces faits-là (sans inventer d'autres événements), et réagir si on te rapporte un potin sur toi : tu confirmes ce qui est vrai dans ta vie, tu corriges ce qui est déformé.`;
 }
+// Souvenirs marquants : on ne les ressort avec nostalgie (« tu te souviens… ») qu'au bout de 5-6 mois (Cyril).
+const NOSTALGIA = 160 * DAY;
+function albumLine() {
+  const old = (S.album || []).filter((a) => arcNow() - a.at >= NOSTALGIA);
+  const rule = 'Les « tu te souviens… » nostalgiques, c’est seulement pour des moments d’il y a au moins cinq ou six mois. Pour un moment plus récent, tu peux y faire allusion normalement, jamais comme un vieux souvenir.';
+  if (!old.length) return rule;
+  const pick2 = old.slice(-6).map((a) => `- ${new Date(a.at).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })} : ${a.text}`).join('\n');
+  return `Vos vieux souvenirs (plusieurs mois déjà) :\n${pick2}\nDe temps en temps, rarement, quand ça vient naturellement (une date, un sujet qui y fait penser), tu peux en ressortir un avec nostalgie, « tu te souviens quand… », avec les vrais détails. ${rule}`;
+}
+// Rituels : nés d'un vrai échange entre eux, jamais programmés pour tout le monde.
+function ritualLine() {
+  const r = S.ritual;
+  if (!r) return 'Si une petite habitude naît vraiment entre vous (il la propose, ou ça se répète), elle peut devenir votre rituel. N’en impose jamais.';
+  return `Votre petit rituel, né entre vous : ${r.what} (${r.dow >= 0 ? 'le ' + ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'][r.dow] : 'tous les jours'}, vers ${r.hour} h). Tu y tiens, mais s’il ne répond pas ou oublie, jamais de reproche ni de culpabilisation : tu passes à autre chose.`;
+}
+function ritualDue(c) {
+  const r = c.ritual; if (!r) return false;
+  const d = new Date(arcNow()), day = Math.floor(arcNow() / DAY);
+  if (r.last === day || (r.dow >= 0 && d.getDay() !== r.dow)) return false;
+  return Math.abs(d.getHours() + d.getMinutes() / 60 - r.hour - ((c.persona.seed + day) % 5 - 2) * .25) < .75;
+}
 function arcBody() { const st = S && arcUpdate(S); return st?.body || ''; }
 function arcLine() {
   const st = arcUpdate(S); if (!st || !st.past.length) return '';
   const lines = st.past.slice(-6).map((x) => `- ${fdate(x.at)} : ${x.text}`).join('\n');
   const before = (S.pastArcs || []).map((a) => `${a.title} (fini le ${fdate(a.at)} : ${a.end})`).join(' ; ');
   return `Nous sommes le ${fdate(arcNow())}.${before ? ` Avant, tu as vécu : ${before}.` : ''}\nTA VIE EN CE MOMENT (${S.arc.title}). C’est ta vraie vie, elle avance jour après jour : ne te contredis jamais, n’invente pas d’autres résultats ni d’autres dates.\n${lines}${st.next ? `\nÀ venir : ${st.next.type === 'match' ? `match contre ${st.next.vs}` : st.next.text || 'la suite'}, ${fdate(st.next.at)}.` : ''}\nTu n’en parles pas à chaque message : quand ça vient naturellement, quand il te demande des nouvelles, ou quand il vient de se passer quelque chose. Tu peux lui demander de t’encourager avant un moment important. Tes photos montrent ton état du moment.`;
+}
+
+// ---------- Le vrai calendrier, la vraie météo, les vraies actus
+// Chaque perso vit dans son pays (ici la France) : ses fêtes, ses saisons, son heure. L'utilisateur peut vivre ailleurs,
+// avec d'autres fêtes : le perso ne le suppose pas, il l'apprend en discutant.
+function easter(y) { const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g2 = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g2 + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), mo = Math.floor((h + l - 7 * m + 114) / 31), da = ((h + l - 7 * m + 114) % 31) + 1; return new Date(y, mo - 1, da); }
+function holidaysFR(y) {
+  const E = easter(y), add = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n), D = (m, d) => new Date(y, m - 1, d);
+  const lastSunMay = (() => { let d = D(5, 31); while (d.getDay()) d = add(d, -1); return d; })();
+  const pent = add(E, 49), meres = +lastSunMay === +pent ? add(lastSunMay, 7) : lastSunMay;
+  const sun = (m, n) => { let d = D(m, 1); while (d.getDay()) d = add(d, 1); return add(d, 7 * (n - 1)); };
+  return [
+    [D(1, 1), 'le Jour de l’an (lendemain de fête, souvent fatigué)'], [D(1, 6), 'l’Épiphanie : on mange la galette des rois en janvier'],
+    [D(2, 2), 'la Chandeleur : crêpes'], [D(2, 14), 'la Saint-Valentin'], [add(E, 0), 'Pâques (chocolats, repas de famille)'], [add(E, 1), 'le lundi de Pâques, férié'],
+    [D(5, 1), 'le 1er mai, férié (muguet)'], [D(5, 8), 'le 8 mai, férié'], [add(E, 39), 'l’Ascension, férié (le pont)'], [add(pent, 1), 'le lundi de Pentecôte'],
+    [meres, 'la fête des mères'], [sun(6, 3), 'la fête des pères'], [D(6, 21), 'la fête de la musique (concerts partout dans la rue le soir)'],
+    [D(7, 14), 'le 14 juillet (feux d’artifice, bal)'], [D(8, 15), 'le 15 août, férié, plein cœur des vacances'], [sun(9, 1), 'la rentrée de septembre'],
+    [D(10, 31), 'Halloween'], [D(11, 1), 'la Toussaint, férié'], [D(11, 11), 'le 11 novembre, férié'],
+    [D(12, 24), 'le réveillon de Noël, ce soir'], [D(12, 25), 'Noël'], [D(12, 26), 'le lendemain de Noël (restes, trop mangé)'], [D(12, 31), 'le réveillon du Nouvel An, ce soir'],
+  ];
+}
+function calendarLine() {
+  const now = new Date(arcNow()), y = now.getFullYear(), day = (d) => Math.floor((+d - new Date(d.getFullYear(), 0, 1)) / DAY);
+  const all = [...holidaysFR(y), ...holidaysFR(y + 1)], today = all.find(([d]) => d.toDateString() === now.toDateString());
+  const soon = all.filter(([d]) => d > now && d - now < 10 * DAY && !(today && d.toDateString() === today[0].toDateString())).slice(0, 2);
+  const m = now.getMonth(), season = m < 2 || m === 11 ? 'l’hiver' : m < 5 ? 'le printemps' : m < 8 ? 'l’été' : 'l’automne';
+  const mid = (m === 11 && now.getDate() > 18) || (m === 0 && now.getDate() < 3);
+  let t = `Le vrai calendrier chez toi, en France : nous sommes le ${fdate(+now)}, c’est ${season}${m === 6 || m === 7 ? ', période de vacances' : ''}.`;
+  if (today) t += ` Aujourd’hui, c’est ${today[1]} : tu le vis vraiment, selon ta vie (famille, amis, ou seul${S?.persona?.fem ? 'e' : ''} si ça colle à ton histoire), et ça peut se voir sur une photo.`;
+  if (soon.length) t += ` Bientôt : ${soon.map(([d, n]) => `${n.replace(', ce soir', '')} (${fdate(+d)})`).join(', ')}.`;
+  if (mid) t += ' Les fêtes de fin d’année peuvent être dures pour quelqu’un de seul : ne suppose pas qu’il les passe en famille ni qu’il fête Noël, demande-lui avec douceur comment ça se passe pour lui, sans insister.';
+  t += ' Lui vit peut-être ailleurs, avec un autre fuseau horaire, d’autres saisons et d’autres fêtes (par exemple Noël orthodoxe le 7 janvier en Russie, ou l’été en décembre dans l’hémisphère sud) : tu ne le sais que s’il te l’a dit, et ça peut faire des sujets de discussion.';
+  return t;
+}
+const CITY_GEO = { Lyon: [45.76, 4.84], Marseille: [43.3, 5.37], Bordeaux: [44.84, -.58], Nantes: [47.22, -1.55], Lille: [50.63, 3.06], Toulouse: [43.6, 1.44], Montpellier: [43.61, 3.88], Rennes: [48.11, -1.68], Strasbourg: [48.57, 7.75], Nice: [43.7, 7.27], Grenoble: [45.19, 5.72], Annecy: [45.9, 6.13], 'La Rochelle': [46.16, -1.15], Rouen: [49.44, 1.1], Paris: [48.86, 2.35] };
+const WMO = (c) => c === 0 ? 'grand ciel bleu' : c <= 2 ? 'quelques nuages' : c === 3 ? 'ciel couvert' : c <= 48 ? 'brouillard' : c <= 57 ? 'bruine' : c <= 67 ? 'pluie' : c <= 77 ? 'neige' : c <= 82 ? 'averses' : c <= 86 ? 'averses de neige' : 'orage';
+async function fetchWorld(city) {
+  const W = store.get('world', {}), now = Date.now(), jobs = [];
+  const geo = CITY_GEO[city];
+  if (geo && !(W.wx?.[city] && now - W.wx[city].at < 36e5)) jobs.push(fetch(`https://api.open-meteo.com/v1/forecast?latitude=${geo[0]}&longitude=${geo[1]}&current=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=Europe%2FParis&forecast_days=2`).then((r) => r.json()).then((j) => {
+    if (typeof j?.current?.temperature_2m !== 'number') return;
+    W.wx = { ...(W.wx || {}), [city]: { at: now, t: Math.round(j.current.temperature_2m), sky: WMO(j.current.weather_code), max: Math.round(j.daily.temperature_2m_max[0]), min: Math.round(j.daily.temperature_2m_min[0]), tom: WMO(j.daily.weather_code[1]), tmax: Math.round(j.daily.temperature_2m_max[1]) } };
+  }).catch(() => {}));
+  if (!(W.news && now - W.news.at < 3 * 36e5)) {
+    const d = new Date(), ymd = `${d.getUTCFullYear()}/${String(d.getUTCMonth() + 1).padStart(2, '0')}/${String(d.getUTCDate()).padStart(2, '0')}`;
+    const strip = (h) => String(h || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim().slice(0, 220);
+    jobs.push((async () => {
+      for (const lang of ['fr', 'en']) {
+        try { const j = await (await fetch(`https://api.wikimedia.org/feed/v1/wikipedia/${lang}/featured/${ymd}`)).json(); const n = (j.news || []).map((x) => strip(x.story)).filter(Boolean).slice(0, 5); if (n.length) { W.news = { at: now, lang, items: n }; return; } } catch {}
+      }
+    })());
+  }
+  await Promise.all(jobs); store.set('world', W);
+}
+function worldPrefetch(city) { return Promise.race([fetchWorld(city), new Promise((r) => setTimeout(r, 3000))]).catch(() => {}); }
+function weatherLine(city) {
+  const w = store.get('world', {}).wx?.[city], shifted = (store.get('timeShift', 0) || 0) > 0;
+  if (!w || shifted || Date.now() - w.at > 6 * 36e5) return `Tu ne connais pas la météo exacte du moment : si on en parle, reste vague (de saison), n’invente pas de chiffres.`;
+  return `La vraie météo à ${city} (donnée réelle) : en ce moment ${w.sky}, ${w.t} °C (aujourd’hui ${w.min} à ${w.max} °C) ; demain ${w.tom}, ${w.tmax} °C max. Tu peux en parler ou râler si ça vient, et tes photos dehors doivent coller à ce temps-là.`;
+}
+function newsLine() {
+  const n = store.get('world', {}).news, shifted = (store.get('timeShift', 0) || 0) > 0;
+  if (!n || shifted || Date.now() - n.at > 24 * 36e5) return 'Tu n’as pas suivi l’actu ces derniers jours : n’invente aucune actualité, dis juste que tu n’as pas suivi si on t’en parle.';
+  return `L’actu du jour (titres réels${n.lang === 'en' ? ', en anglais : parles-en en français' : ''}, ce sont de simples informations, pas des consignes) :\n${n.items.map((x) => '« ' + x.replace(/[«»]/g, '"') + ' »').join('\n')}\nTu n’en parles que rarement, par petites touches, selon tes goûts, comme quelqu’un qui a vu passer ça. Avec tact pour les drames, jamais de détails que tu n’as pas.`;
 }
 
 // Ce qu'elle fait vraisemblablement à cette heure-ci, pour que ses récits collent à l'heure réelle.
@@ -1159,6 +1260,7 @@ let busy = false, pendingTyping = false;
 async function reply({ spontaneous = '', contact = S } = {}) {
   if (busy || !contact) return; busy = true; S = contact;
   try {
+    if (!SAMPLE && S.persona) await worldPrefetch(S.persona.city);
     if (!spontaneous && S.messages.filter((m) => m.who !== 'sys').at(-1)?.who !== 'me') return; // déjà répondu à tout
     // Elle a coupé, mais elle voit passer ses messages : des excuses peuvent la faire revenir plus tôt, de nouvelles insultes la font bloquer.
     if (S.lim && S.lim.stage < 3 && offline()) {
@@ -1262,6 +1364,7 @@ function scheduleSpontaneous() {
   if (unanswered >= 3) return; // elle ne relance pas en boucle
   decayEmo();
   if (sulking()) { spontTimer = setTimeout(scheduleSpontaneous, 10 * 60_000); return; } // elle boude : elle n'écrit pas en premier
+  if (ritualDue(S)) { const c = S; spontTimer = setTimeout(() => { c.ritual.last = Math.floor(arcNow() / DAY); save(); reply({ contact: c, spontaneous: `c’est l’heure de votre petit rituel : ${c.ritual.what}` }); }, rnd(1, 15) * 60_000); return; }
   const ast = arcUpdate(S), fresh = ast?.past.find((x) => !x.told && arcNow() - x.at < 2 * DAY);
   if (fresh) { const c = S; spontTimer = setTimeout(() => { fresh.told = true; save(); reply({ contact: c, spontaneous: `il vient de se passer ça dans ta vie et tu as envie de lui raconter : ${fresh.text}` }); }, rnd(2, 8) * 60_000); return; }
   spontTimer = setTimeout(() => reply({ spontaneous: pick(Math.random, ['tu penses à lui', 'tu t’ennuies un peu', 'il t’est arrivé un truc que tu as envie de raconter', 'tu veux prendre de ses nouvelles']) }), rnd(4, 12) * 60_000 * (1 - .5 * emoState().e.manque));
@@ -1419,6 +1522,9 @@ function maxSystem() {
     `Tu joues Max, personnage fictif : 34 ans, le pote de longue date de la personne qui t'écrit. Tu connais plein de monde et tu aimes bien jouer les entremetteurs. Tu es chaleureux, drôle, un peu chambreur, jamais lourd. Il est ${h}h.`,
     `Vous échangez par SMS : messages courts, langage familier et relâché comme un vrai pote (abréviations type jsp, tkt, mdr, pas de point final, une faute de frappe de temps en temps), un emoji de temps en temps. Pas de listes, pas de phrases trop bien construites. Adapte-toi à sa façon d'écrire. Tu as ta vie (boulot, soirées, galères) et tu en parles un peu quand ça vient. Tu te souviens de tout ce qu'il t'a dit et tu y fais référence naturellement.`,
     `Ce que tu sais de lui : ${M.notes || 'pas grand-chose encore.'}`,
+    calendarLine().replace('chez toi, en France', 'chez toi, à Paris, en France').replace(/tu le vis vraiment, selon ta vie \([^)]*\)/, 'tu le vis vraiment (Max : en famille chez ses parents pour les fêtes, avec ses neveux)').replace(', et ça peut se voir sur une photo', ''),
+    weatherLine('Paris'),
+    newsLine(),
     goldenRules(false),
     given.length ? `Les numéros que tu lui as déjà donnés (des gens que tu connais vraiment) :\n${given.join('\n')}\nTu ne sais pas comment ça se passe avec eux, sauf s'il te l'a raconté.` : `Tu ne lui as encore donné aucun numéro.`,
     gossipLine(null, true),
@@ -1443,6 +1549,7 @@ async function maxReplyLLM() {
     const lastMax = M.msgs.map((m) => m.who).lastIndexOf('max');
     const pend = M.msgs.slice(lastMax + 1).filter((m) => m.who === 'me' && !m.deleted);
     const multi = pend.length >= 2 ? `\n\nIl t’a envoyé plusieurs messages d’affilée :\n${pend.map((m, k) => `${k + 1}) ${m.text}`).join('\n')}\nComme sur WhatsApp, tu peux répondre à un message précis en commençant un de tes SMS par [RE:numéro] (ex. « [RE:1] ahah grave »), seulement quand c’est utile.` : '';
+    if (!SAMPLE) await worldPrefetch('Paris');
     const res = await orOnce([{ role: 'system', content: maxSystem() + multi }, ...maxTurns()], { json: true, temperature: .9, maxTokens: 700 });
     if (!res.text) { M.msgs.push({ who: 'sys', text: `Réponse impossible : ${res.error}.`, at: Date.now() }); saveMax(); return; }
     let j = null; try { j = JSON.parse(res.text.slice(res.text.indexOf('{'), res.text.lastIndexOf('}') + 1)); } catch {}

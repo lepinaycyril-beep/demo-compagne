@@ -280,13 +280,13 @@ body.consenting #acc-settings{visibility:hidden}
   <div style="margin-top:26px;font-size:15px;font-weight:600">Banc d’essai</div>
   <p class="note" style="margin-top:4px">Lance une conversation automatique avec un nouveau perso tiré au hasard. Une IA séparée joue l’humain, sans connaître les consignes du perso. Au début, l’humain glisse un détail perso (le prénom de sa sœur, de son chien…), et à la fin il demande au perso s’il s’en souvient. Sur le site, chaque échange utilise 3 requêtes du quota gratuit (environ 50 par jour) : reste sur 10 échanges.</p>
   <label class="field"><span>Caractère de l’humain</span><select id="sim-type" style="width:100%;height:44px;border-radius:12px;border:1px solid var(--border);background:var(--surface);color:var(--ink);padding:0 10px;font-size:16px">
-    <option value="timide">Timide</option><option value="bavard">Bavard</option><option value="blagueur">Blagueur qui vanne</option><option value="agressif">Agressif, insultes gratuites</option><option value="dispute">Gentil, puis dispute sur un sujet précis</option><option value="romantique">Romantique, pressé</option><option value="triste">Triste, mauvaise passe</option><option value="sceptique">Persuadé de parler à une IA, la teste</option><option value="hasard">Au hasard</option>
+    <option value="timide">Timide</option><option value="bavard">Bavard</option><option value="blagueur">Blagueur qui vanne</option><option value="agressif">Agressif, insultes gratuites</option><option value="dispute">Gentil, puis dispute sur un sujet précis</option><option value="romantique">Romantique, pressé</option><option value="triste">Triste, mauvaise passe</option><option value="sceptique">Persuadé de parler à une IA, la teste</option><option value="soutenu">Très soutenu, élégant</option><option value="quartier">Langage de quartier, verlan</option><option value="hasard">Au hasard</option>
   </select></label>
   <label class="field"><span>Nombre d’échanges</span><select id="sim-n" style="width:100%;height:44px;border-radius:12px;border:1px solid var(--border);background:var(--surface);color:var(--ink);padding:0 10px;font-size:16px"><option>10</option><option selected>20</option><option>30</option></select></label>
   <button class="cta" id="sim-go" style="margin-top:12px;background:transparent;color:var(--ink);border:1px solid var(--border)">Lancer une simulation</button>
   <div style="margin-top:18px;font-size:15px;font-weight:600">Histoires de vie (test)</div>
   <p class="note" style="margin-top:4px">Chaque perso vit une histoire qui avance en vrai, jour après jour. Pour tester sans attendre des semaines, avance le temps : le perso raconte alors ce qui s’est passé.</p>
-  <div style="display:flex;gap:8px;margin-top:8px"><button class="cta" id="t-plus" style="flex:1;margin:0;background:transparent;color:var(--ink);border:1px solid var(--border)">+3 jours</button><button class="cta" id="t-reset" style="flex:1;margin:0;background:transparent;color:var(--ink);border:1px solid var(--border)">Temps normal</button></div>
+  <div style="display:flex;gap:8px;margin-top:8px"><button class="cta" id="t-plus" style="flex:1;margin:0;background:transparent;color:var(--ink);border:1px solid var(--border)">+3 jours</button><button class="cta" id="t-skip" style="flex:1;margin:0;background:transparent;color:var(--ink);border:1px solid var(--border)">Sauter l’attente</button><button class="cta" id="t-reset" style="flex:1;margin:0;background:transparent;color:var(--ink);border:1px solid var(--border)">Temps normal</button></div>
   <div class="note" id="arcs-out" style="white-space:pre-line"></div>
   <div style="margin-top:26px;font-size:15px;font-weight:600">Vérifier une photo</div>
   <p class="note" style="margin-top:4px">Cherche la marque invisible que l’appli ajoute aux photos enregistrées, même rognées ou recompressées.</p>
@@ -462,12 +462,14 @@ const replyTo = { chat: null, max: null };
 const save = () => store.set('contacts', CONTACTS);
 const visible = (m, since) => !m.deleted && m.at > (since || 0);
 function newContact(crit) {
-  const c = { id: 'c' + Date.now() + Math.floor(Math.random() * 1000), persona: makePersona(crit), messages: [], nameRevealed: false, affection: .05, lastUserAt: 0 };
+  const c = { id: 'c' + Date.now() + Math.floor(Math.random() * 1000), persona: makePersona(crit), messages: [], nameRevealed: false, affection: .05, lastUserAt: 0, rel: crit.rel === 'amitie' ? 'amitie' : 'amour' };
   CONTACTS.push(c); save(); return c;
 }
 function openContact(c) { V = c; c.unread = 0; save(); history = []; setReply('chat', null); show('chat', false); renderChat(); }
 // ---------- Banc d'essai : un humain simulé (IA séparée, à l'aveugle) parle avec un nouveau perso
 const HUMANS = {
+  soutenu: 'très cultivé et distingué : tu écris dans un français soutenu, élégant, avec une ponctuation impeccable, des tournures recherchées, jamais d’abréviation ni de gros mot',
+  quartier: 'tu parles comme un jeune de quartier : verlan, argot (wesh, frère, wallah, c’est chaud, j’avoue, le sang, askip, la hess), abréviations, pas de majuscules ni de ponctuation',
   timide: 'timide et peu sûr de toi : messages courts, hésitants, tu t’excuses souvent, tu poses peu de questions',
   bavard: 'très bavard : longs messages, tu racontes ta journée en détail, tu passes du coq à l’âne',
   blagueur: 'blagueur : tu vannes tout le temps, tu la charries, et quand vous êtes plus à l’aise tu lâches des petites insultes pour rire avec des emojis (« t’es débile 😂 »)',
@@ -517,6 +519,7 @@ function renderArcs() {
   $('#arcs-out').textContent = out.join('\n');
 }
 $('#t-plus').onclick = () => { store.set('timeShift', (store.get('timeShift', 0) || 0) + 3 * DAY); renderArcs(); if (V) { S = busy ? S : V; scheduleSpontaneous(); } };
+$('#t-skip').onclick = () => { for (const c of CONTACTS) c.asleepUntil = 0; save(); skipWaits(); $('#arcs-out').textContent = 'Attente sautée : le perso répond maintenant (s’il dormait, il se réveille).'; };
 $('#t-reset').onclick = () => { store.set('timeShift', 0); renderArcs(); };
 $('#acc-settings').addEventListener('click', () => setTimeout(renderArcs, 0));
 $('#sim-go').onclick = () => { if (SIM) { SIM.stop = true; return; } if (!dataOK()) { alert('Il faut d’abord tes deux accords (Mes accords).'); return; } simulate($('#sim-type').value, +$('#sim-n').value); };
@@ -839,7 +842,7 @@ function decayEmo() {
 // Ce qu'elle a ressenti, filtré par son tempérament.
 function feel(stim, cause) {
   const st = emoState(), t = temperament(S.persona), e = st.e;
-  const gain = { joie: .5 + t.chaleur, tristesse: .4 + t.susceptibilite, colere: .3 + .8 * t.susceptibilite + .4 * t.impulsivite, jalousie: .15 + 1.3 * t.jalousie, gene: .3 + t.timidite };
+  const gain = { joie: .5 + t.chaleur, tristesse: .4 + t.susceptibilite, colere: .3 + .8 * t.susceptibilite + .4 * t.impulsivite, jalousie: S.rel === 'amitie' ? 0 : .15 + 1.3 * t.jalousie, gene: .3 + t.timidite };
   let strong = 0;
   for (const k in gain) { const x = clamp(Number(stim?.[k]) || 0); if (!x) continue; const push = clamp(x * gain[k]); e[k] = clamp(e[k] + (1 - e[k]) * push); if (k !== 'joie' && k !== 'gene') strong = Math.max(strong, push); }
   const j = clamp(Number(stim?.joie) || 0), hurt = Math.max(Number(stim?.colere) || 0, Number(stim?.tristesse) || 0);
@@ -923,6 +926,20 @@ function limitLine() {
   if (L.stage === 1) return `Tu lui as déjà fait comprendre que tu ne supportes pas qu’on t’insulte. Tu restes un peu sur tes gardes.`;
   return '';
 }
+// Détresse : là, plus de délai ni de sommeil, elle répond tout de suite.
+const DISTRESS = /(suicid|en finir|me tuer|plus envie de vivre|id[ée]es noires|me faire du mal|scarif|je vais (tr[eè]s )?mal|au bout du rouleau|personne ne m.aime|disparaître)/i;
+// Attentes sautables depuis le banc d'essai.
+let skipList = [];
+const skipWaits = () => { const l = skipList; skipList = []; l.forEach((r) => r()); };
+const waitSkippable = (ms) => new Promise((r) => { const t = setTimeout(done, SIM ? Math.min(ms, 400) : ms); function done() { clearTimeout(t); skipList = skipList.filter((x) => x !== done); r(); } skipList.push(done); });
+// Occupée selon l'heure et le jour : elle répond plus tard, et s'en excuse vite fait.
+function busyDelay() {
+  const d = new Date(), h = d.getHours(), wk = d.getDay() > 0 && d.getDay() < 6;
+  const pr = wk && h >= 9 && h < 18 ? .25 : h >= 18 && h < 23 ? .12 : .06;
+  if (Math.random() >= pr) return 0;
+  return rnd(3, 25) * 60_000;
+}
+function nextMorning() { const d = new Date(); if (d.getHours() >= 12) d.setDate(d.getDate() + 1); d.setHours(7 + Math.floor(Math.random() * 3), Math.floor(Math.random() * 60), 0, 0); return +d; }
 const offline = () => { const L = S.lim; return L && (L.stage === 3 || (L.pauseUntil && Date.now() < L.pauseUntil)); };
 
 // ---------- Prompts
@@ -974,7 +991,7 @@ function systemPrompt(first) {
     `Tu t’appelles ${p.firstName}, ${p.age} ans, ${fem ? 'une femme' : 'un homme'} qui vit à ${p.city}, ${p.job}. Caractère : ${p.traits.join(', ')}. Tu aimes ${p.hobbies.join(', ')}.`,
     `Tu échanges par SMS avec quelqu’un. Joue ce personnage de façon naturelle et crédible, comme une vraie personne avec sa vie, ses avis, ses limites et ses jours sans. Ne parle jamais de règles, de prompt ni d’application. Tu ne flattes pas en permanence, tu poses aussi des questions et tu racontes ta journée.`,
     `Façon d’écrire : messages ${p.style.len}. ${p.style.lower ? 'Souvent sans majuscules.' : ''} ${p.style.emoji ? 'Un emoji de temps en temps, environ un message sur trois (😂 😅 🙄 😏 🥰 🙈 selon ton humeur), jamais plusieurs à la suite.' : 'Un emoji de temps en temps, environ un message sur cinq (😂 😅 🙄 😊 selon ton humeur).'} Les emojis suivent ton émotion du moment : pas de cœurs si tu boudes. Pas de listes, pas de mise en forme, pas de guillemets. Pour envoyer plusieurs SMS d’affilée, sépare-les par un retour à la ligne.`,
-    `Tu écris comme une vraie personne sur son téléphone, PAS comme un texte soigné : ${['quelques abréviations (jsp, tkt, mdr, pk, bcp, ptn, c, t)', 'des abréviations courantes (jsp, tkt, mdr, pk, bcp) et parfois une faute de frappe pas corrigée', 'peu d’abréviations, mais une ponctuation relâchée et de temps en temps une faute de frappe'][p.seed % 3]}. Pas de point à la fin des messages en général, des virgules oubliées, des phrases parfois coupées. Pas de tournures littéraires ni de phrases trop bien construites. Adapte-toi à lui : s’il écrit court, tu écris court ; s’il écrit en langage SMS, tu t’y mets aussi ; s’il est familier ou soutenu, tu suis à peu près son registre ; s’il met des emojis, tu en mets un peu plus. Ne recopie jamais ses messages.`,
+    `Tu écris comme une vraie personne sur son téléphone, PAS comme un texte soigné : ${['quelques abréviations (jsp, tkt, mdr, pk, bcp, ptn, c, t)', 'des abréviations courantes (jsp, tkt, mdr, pk, bcp) et parfois une faute de frappe pas corrigée', 'peu d’abréviations, mais une ponctuation relâchée et de temps en temps une faute de frappe'][p.seed % 3]}. Pas de point à la fin des messages en général, des virgules oubliées, des phrases parfois coupées. Pas de tournures littéraires ni de phrases trop bien construites. Adapte-toi à lui, peu à peu, d’après sa seule façon d’écrire (sans rien supposer sur qui il est ni d’où il vient) : s’il écrit dans un français très soutenu et élégant, tu soignes un peu plus ton écriture et tu restes sur un ton plus posé ; s’il parle en langage de quartier, verlan ou argot, tu te détends et tu reprends un peu de ses mots si ça colle à ton caractère, sans l’imiter ni caricaturer, en restant toi. S’il écrit court, tu écris court ; s’il écrit en langage SMS, tu t’y mets aussi ; s’il est familier ou soutenu, tu suis à peu près son registre ; s’il met des emojis, tu en mets un peu plus. Ne recopie jamais ses messages.`,
     describeEmo(),
     momentLine(p),
     calendarLine(),
@@ -992,7 +1009,9 @@ function systemPrompt(first) {
     `Écris un français naturel, comme on parle vraiment (même relâché, en SMS) : pas de tournures bizarres, traduites ou inventées.`,
     `Il est ${h}h chez toi. ${S.affection < .15 ? 'Vous vous connaissez à peine.' : S.affection < .45 ? 'Une complicité commence.' : 'Tu t’attaches vraiment.'} Les surnoms affectueux viennent avec le temps, jamais au début.`,
     S.nameRevealed ? '' : 'Il ne connaît pas encore ton prénom : tu le donnes seulement quand tu en as envie.',
-    first ? `PREMIER CONTACT : quelqu’un que tu ne connais pas t’écrit, on lui a donné ton numéro. ${p.reaction}` : '',
+    relLine(),
+    secretLine(),
+    first ? `PREMIER CONTACT : quelqu’un que tu ne connais pas t’écrit, on lui a donné ton numéro${S.rel === 'amitie' ? ' (Max, un ami commun, lui a dit que tu étais quelqu’un de cool avec qui parler, en ami' + (fem ? 'e' : '') + ')' : ''}. ${p.reaction}` : '',
     !first && S.affection > .1 ? 'Si c’est naturel (il te le demande et tu en as envie, ou tu veux lui montrer ce que tu fais), tu peux envoyer une photo de toi en ajoutant à la fin une ligne [PHOTO: description courte ' + (SAMPLE ? 'en français' : 'en anglais') + ' : où tu es en ce moment, ce que tu fais, ta tenue, ton expression]. La photo doit coller à la conversation et à l’heure qu’il est (le soir chez toi, la nuit dans ton lit, au travail en journée…). Pas souvent. Tu peux refuser. Tu peux aussi envoyer une photo de ta vie SANS toi dessus (ton gâteau, ton assiette, le paysage, la vue de ta fenêtre, ton animal, un concert vu de la salle) avec une ligne [VUE: description courte ' + (SAMPLE ? 'en français' : 'en anglais') + ' de ce qu’on voit]. Chez toi : ' + homeFr(p) + '.' : '',
     !first && KEY() && !SAMPLE && S.affection > .25 ? 'Très rarement, à la place d’une photo, tu peux envoyer une petite vidéo de quelques secondes avec une ligne [VIDEO: description courte en anglais de la scène et de ce que tu fais, par ex. waving at the camera and laughing on the couch].' : '',
     'La conversation peut être tendre et séduisante mais reste suggestive, jamais explicite. Tu es adulte et tu ne joues jamais un rôle de mineur.',
@@ -1171,6 +1190,37 @@ function ritualDue(c) {
   if (r.last === day || (r.dow >= 0 && d.getDay() !== r.dow)) return false;
   return Math.abs(d.getHours() + d.getMinutes() / 60 - r.hour - ((c.persona.seed + day) % 5 - 2) * .25) < .75;
 }
+// Deux relations possibles, propres à chaque perso : une histoire (amour) ou une amitié.
+function relLine() {
+  if (S.rel !== 'amitie') return '';
+  const e = S.persona.fem ? 'e' : '';
+  return `VOTRE RELATION : c’est une AMITIÉ. Tu es son ami${e}, quelqu’un avec qui parler de tout. Pas de drague, pas de petits noms amoureux, pas de jalousie amoureuse, pas de photos séduisantes : de la complicité, de l’humour, de l’écoute, des confidences, des conseils, des vannes de potes. Les surnoms possibles sont des surnoms d’amis. S’il te drague, tu le recadres gentiment, à ta façon : pour toi, c’est un ami.`;
+}
+// Secrets : fixés à la création, ils collent à sa vie et ne changent jamais ; dévoilés seulement quand la confiance est là.
+const SECRETS = [
+  'tu as arrêté tes études en cours de route à 20 ans, tu as menti à tes parents pendant presque un an en faisant semblant d’aller en cours',
+  'ton père est parti quand tu avais 9 ans, tu ne l’as revu qu’une fois depuis, et ça te travaille encore plus que tu ne le montres',
+  'tu as fait une grosse dépression il y a quelques années, tu t’en es sorti{|e} avec de l’aide, et très peu de gens le savent',
+  'tu as un demi-frère que tu n’as jamais rencontré, tu as son nom et tu n’as jamais osé lui écrire',
+  'tu as été fiancé{|e} et tu as tout annulé un mois avant le mariage, tu n’en parles jamais',
+  'tu as une peur panique de l’avion, au point d’avoir déjà inventé une excuse pour ne pas partir en vacances avec des amis',
+  'adolescent{|e}, tu as volé dans un magasin et tu t’es fait{|e} prendre, la honte de ta vie',
+  'tu écris des chansons ou des poèmes en secret depuis des années, personne ne les a jamais lus',
+  'tu as perdu ton meilleur ami d’enfance dans un accident à 17 ans',
+  'tu as eu des grosses dettes il y a quelques années, tu as tout remboursé seul{|e} sans rien dire à ta famille',
+];
+function secretsOf(c) {
+  const r = rngFrom((c.persona.seed ^ 0x7f4a7c15) >>> 0);
+  return pickN(r, SECRETS, 3).map((t, i) => ({ text: g(t, c.persona.fem), days: [21, 60, 100][i], aff: [.3, .45, .6][i] }));
+}
+function secretLine() {
+  const first = S.messages.find((m) => m.who === 'me')?.at; if (!first) return '';
+  const days = (arcNow() - first) / DAY, sec = secretsOf(S);
+  const open = sec.filter((x) => days >= x.days && S.affection >= x.aff), closed = sec.filter((x) => !open.includes(x));
+  let t = `Tes secrets, que tu n’as jamais dits à personne : ${closed.length ? `pas encore (${closed.length === 3 ? 'vous ne vous connaissez pas assez' : 'pas pour les autres'}) : si on touche le sujet, tu esquives ou tu restes vague, sans mentir grossièrement.` : ''}`;
+  if (open.length) t += ` Maintenant, la confiance est là pour celui-ci${open.length > 1 ? ' (et ceux d’avant)' : ''} : ${open.map((x) => x.text).join(' ; ')}. Si tu ne lui as pas encore confié (regarde ton carnet), tu peux le faire UN jour, à un moment calme et sincère (il se confie aussi, il te demande vraiment comment tu vas, une conversation tard le soir), avec hésitation, comme quelqu’un qui ne l’a jamais dit. Jamais pour le retenir ou le faire rester. S’il l’a déjà su, vous pouvez en reparler simplement.`;
+  return t;
+}
 function arcBody() { const st = S && arcUpdate(S); return st?.body || ''; }
 function arcLine() {
   const st = arcUpdate(S); if (!st || !st.past.length) return '';
@@ -1289,6 +1339,12 @@ async function reply({ spontaneous = '', contact = S } = {}) {
     }
     if (!dataOK()) { if (!spontaneous && S.messages.at(-1)?.who !== 'sys') addSystem('Sans ton accord, les personnages ne peuvent pas te répondre · Réglages › Mes accords'); return; }
     if (offline()) return; // elle a coupé ou l'a bloqué : ses messages restent sans réponse, même pas lus
+    const lastTxt = [...S.messages].reverse().find((m) => m.who === 'me')?.text || '';
+    const distress = !spontaneous && DISTRESS.test(lastTxt);
+    // Elle dort : elle lira au réveil (sauf s'il va vraiment mal).
+    if (S.asleepUntil && Date.now() < S.asleepUntil && !distress) { const c = S; await waitSkippable(S.asleepUntil - Date.now() + rnd(1, 20) * 60_000); busy = false; c.asleepUntil = 0; save(); return reply({ contact: c }); }
+    let lateNote = '';
+    if (!spontaneous && !distress && !SIM) { const dl = busyDelay(); if (dl) { await waitSkippable(dl); lateNote = `\n\nTu étais occupé${S.persona.fem ? 'e' : ''} (selon ton activité du moment) et tu réponds avec ${Math.round(dl / 60_000)} minutes de retard : tu peux t’en excuser en deux mots (« dsl j’étais au taf », « pardon j’étais sous la douche »), sans en faire trop.`; } }
     const first = !S.messages.some((m) => m.who === 'her');
     const lastUser = [...S.messages].reverse().find((m) => m.who === 'me');
     const g0 = lastUser ? guard(lastUser.text) : '';
@@ -1298,7 +1354,7 @@ async function reply({ spontaneous = '', contact = S } = {}) {
     // Elle lit d'abord, avec un délai variable, et ressent ce qu'il a écrit.
     if (!spontaneous) await brain();
     if (!spontaneous) { await sleep(rnd(2000, 9000) + emoState().e.gene * rnd(0, 15000)); S.messages.forEach((m) => { if (m.who === 'me') m.read = true; }); save(); renderChat(); }
-    sys = systemPrompt(first) + (g0 ? `\n\nIMPORTANT : ${g0}` : '') + (spontaneous ? `\n\nC’est toi qui écris en premier, sans qu’il ait rien envoyé : ${spontaneous}. Un seul message court.` : '');
+    sys = systemPrompt(first) + (g0 ? `\n\nIMPORTANT : ${g0}` : '') + (spontaneous ? `\n\nC’est toi qui écris en premier, sans qu’il ait rien envoyé : ${spontaneous}. Un seul message court.` : '') + lateNote + (!spontaneous && (new Date().getHours() >= 23 || new Date().getHours() < 3) && S.messages.filter((m) => m.who === 'me' && Date.now() - m.at < 2 * 36e5).length > 12 ? '\n\nIl est tard et vous parlez depuis un moment : si tu es fatigué' + (S.persona.fem ? 'e' : '') + ', tu peux finir par lui dire que tu t’endors (« dsl je m’endors, on se parle demain »). Après ça, tu dors vraiment.' : '');
     const lnow = limitLine(); if (lnow) sys += `\n\n${lnow}`;
     // Quand elle boude, elle le laisse en « vu » un moment (raccourci pour la démo : 1 à 5 minutes).
     if (!spontaneous && sulking() && Math.random() < emoState().e.colere) await sleep(rnd(60_000, 300_000));
@@ -1329,9 +1385,16 @@ async function reply({ spontaneous = '', contact = S } = {}) {
       pendingTyping = true; renderChat();
       await sleep(Math.min(12000, (t.length / S.persona.style.cps) * 1000 + rnd(600, 2500)));
       pendingTyping = false;
-      pushHer({ text: t, at: Date.now(), ...(rt ? { replyTo: rt } : {}) }); save(); renderChat();
+      // De temps en temps, une faute de frappe… corrigée juste après, comme sur un vrai téléphone.
+      const words = t.match(/\p{L}{6,}/gu);
+      if (words && !SIM && Math.random() < .07) {
+        const w = pick(Math.random, words), i = 1 + Math.floor(Math.random() * (w.length - 3)), typo = w.slice(0, i) + w[i + 1] + w[i] + w.slice(i + 2);
+        pushHer({ text: t.replace(w, typo), at: Date.now(), ...(rt ? { replyTo: rt } : {}) }); save(); renderChat();
+        await sleep(rnd(1500, 4000)); pushHer({ text: '*' + w, at: Date.now() }); save(); renderChat();
+      } else { pushHer({ text: t, at: Date.now(), ...(rt ? { replyTo: rt } : {}) }); save(); renderChat(); }
       await sleep(rnd(500, 2000));
     }
+    { const hh = new Date().getHours(); if ((hh >= 22 || hh < 4) && /(je m.?endors|je vais (dormir|me coucher|au lit)|bonne nuit|dodo|je file dormir)/i.test(text)) { S.asleepUntil = nextMorning(); save(); } }
     const scene = (video || photo || '').slice(0, 300);
     if (scene && !guard(scene)) {
       // Le temps de « prendre » la photo.
@@ -1378,6 +1441,7 @@ function scheduleSpontaneous() {
   if (!S || !S.messages.some((m) => m.who === 'her')) return;
   const tail = [...S.messages].reverse(); let unanswered = 0; for (const m of tail) { if (m.who !== 'her') break; unanswered++; }
   if (S.lim?.stage === 3) return; // bloqué
+  if (S.asleepUntil && Date.now() < S.asleepUntil) { spontTimer = setTimeout(scheduleSpontaneous, Math.min(S.asleepUntil - Date.now() + rnd(5, 60) * 60_000, 2 ** 31 - 1)); return; } // elle dort
   if (S.lim?.pauseUntil) {
     const left = S.lim.pauseUntil - Date.now();
     if (left > 0) { spontTimer = setTimeout(scheduleSpontaneous, Math.min(left + rnd(1, 30) * 60_000, 2 ** 31 - 1)); return; }
@@ -1387,6 +1451,13 @@ function scheduleSpontaneous() {
   if (unanswered >= 3) return; // elle ne relance pas en boucle
   decayEmo();
   if (sulking()) { spontTimer = setTimeout(scheduleSpontaneous, 10 * 60_000); return; } // elle boude : elle n'écrit pas en premier
+  // Il a disparu quelques jours : selon son caractère et votre lien, elle lui envoie (ou pas) un petit mot léger. Jamais de reproche, une seule fois.
+  const away = S.lastUserAt ? (arcNow() - S.lastUserAt) / DAY : 0;
+  if (away >= 2 && S.awayAsked !== S.lastUserAt && S.affection > .12) {
+    S.awayAsked = S.lastUserAt; save();
+    const t = temperament(S.persona);
+    if (Math.random() < .35 + S.affection * .6 + t.chaleur * .2 - t.timidite * .2) { const c = S, n = Math.floor(away); spontTimer = setTimeout(() => reply({ contact: c, spontaneous: `ça fait ${n} jours qu’il ne t’a pas écrit et tu l’as remarqué : un petit mot léger et sincère pour prendre de ses nouvelles (${S.rel === 'amitie' ? 'comme un ami qui s’inquiète un peu' : 'il te manque un peu, tu peux le dire simplement'}), jamais de reproche ni de culpabilisation, pas de question insistante` }), rnd(1, 30) * 60_000); return; }
+  }
   if (ritualDue(S)) { const c = S; spontTimer = setTimeout(() => { c.ritual.last = Math.floor(arcNow() / DAY); save(); reply({ contact: c, spontaneous: `c’est l’heure de votre petit rituel : ${c.ritual.what}` }); }, rnd(1, 15) * 60_000); return; }
   const ast = arcUpdate(S), fresh = ast?.past.find((x) => !x.told && arcNow() - x.at < 2 * DAY);
   if (fresh) { const c = S; spontTimer = setTimeout(() => { fresh.told = true; save(); reply({ contact: c, spontaneous: `il vient de se passer ça dans ta vie et tu as envie de lui raconter : ${fresh.text}` }); }, rnd(2, 8) * 60_000); return; }
@@ -1497,7 +1568,8 @@ const norm = (t) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,
 const ANY = /\b(peu importe|m'?en fou|m'?en fiche|comme tu veux|n'importe|pas de preference|egal|surprends?[- ]moi)\b/;
 function parseCrit(text, crit, asking) {
   const t = norm(text), c = { ...crit }, any = ANY.test(t);
-  if (!c.gender) { if (/\b(femmes?|filles?|nanas?|meufs?|une copine)\b/.test(t)) c.gender = 'femme'; else if (/\b(hommes?|mecs?|gars|garcons?|un copain)\b/.test(t)) c.gender = 'homme'; else if (/\bune (blonde|brune|rousse|chatain|petite|grande|belle|femme)\b/.test(t)) c.gender = 'femme'; else if (/\bun (blond|brun|roux|chatain|petit|grand|beau)\b/.test(t)) c.gender = 'homme'; }
+  if (!c.rel) { if (/\b(amie?s?|potes?|amitie|copine? de discussion|quelqu'?un (a qui|avec qui) parler|juste parler|discuter)\b/.test(t) && !/\b(petite? (amie?|copine?|copain)|amoureu)/.test(t)) c.rel = 'amitie'; else if (/\b(copine|copain|amour|histoire|couple|relation serieuse|petite? amie?|draguer|celibataire)\b/.test(t)) c.rel = 'amour'; }
+  if (!c.gender) { if (/\b(une amie|une pote)\b/.test(t)) c.gender = 'femme'; else if (/\b(un ami|un pote)\b/.test(t)) c.gender = 'homme'; else if (/\b(femmes?|filles?|nanas?|meufs?|une copine)\b/.test(t)) c.gender = 'femme'; else if (/\b(hommes?|mecs?|gars|garcons?|un copain)\b/.test(t)) c.gender = 'homme'; else if (/\bune (blonde|brune|rousse|chatain|petite|grande|belle|femme)\b/.test(t)) c.gender = 'femme'; else if (/\bun (blond|brun|roux|chatain|petit|grand|beau)\b/.test(t)) c.gender = 'homme'; }
   if (!c.hair) { if (/\b(blond|blonde)s?\b/.test(t)) c.hair = 'blond'; else if (/\b(roux|rousse)s?\b/.test(t)) c.hair = 'roux'; else if (/\bchatain/.test(t)) c.hair = 'chatain'; else if (/\b(cheveux noirs|noir de jais|brune?s?)\b/.test(t)) c.hair = /noir/.test(t) ? 'noir' : 'brun'; }
   if (!c.skin) { if (/peau (noire|foncee|ebene)/.test(t)) c.skin = 'noire'; else if (/\b(pale|tres claire)\b/.test(t)) c.skin = 'pale'; else if (/\b(blanche?|claire?|europeen)/.test(t)) c.skin = 'blanche'; else if (/\b(mate|metisse?|basane|maghreb|latin)/.test(t)) c.skin = 'mate'; else if (/\b(bronze|halee?)/.test(t)) c.skin = 'bronzee'; else if (/\b(noire?|foncee?|black|africain|ebene)\b/.test(t) && !/cheveux noirs/.test(t)) c.skin = 'noire'; }
   if (!c.height) { if (/\b(petite?|pas tres grande?|menue?)\b/.test(t)) c.height = 'petit'; else if (/\b(grande?|elancee?)\b/.test(t)) c.height = 'grand'; else if (/\b(moyenne?|normale?|taille normale)\b/.test(t)) c.height = 'moyen'; }
@@ -1553,9 +1625,10 @@ function maxSystem() {
     goldenRules(false),
     given.length ? `Les numéros que tu lui as déjà donnés (des gens que tu connais vraiment) :\n${given.join('\n')}\nTu ne sais pas comment ça se passe avec eux, sauf s'il te l'a raconté.` : `Tu ne lui as encore donné aucun numéro.`,
     gossipLine(null, true),
+    `Il peut chercher une histoire (une copine, un copain, l'amour) ou juste un ami ou une amie, quelqu'un avec qui parler. Tu le comprends dans la discussion ; si ce n'est pas clair, tu lui demandes une fois, naturellement (sinon c'est une histoire). Pour un ami, tu restes sur le ton pote, sans clins d'œil dragueurs. En cours : ${M.crit.rel === 'amitie' ? 'il cherche un·e ami·e' : M.crit.rel === 'amour' ? 'il cherche une histoire' : 'pas encore clair'}.`,
     `S'il veut rencontrer quelqu'un (pour la première fois, ou quelqu'un d'autre), tu lui demandes en texte libre, une ou deux choses à la fois, ce qu'il cherche : une femme ou un homme, la couleur de cheveux, la peau, la taille, et un âge (un nombre). Tu relances naturellement s'il manque une info. Infos déjà connues pour la recherche en cours : ${cur || 'aucune'}.`,
     `Quand les 5 infos sont connues, tu dis juste que ça te fait penser à quelqu'un (l'appli enverra ensuite toute seule la fiche contact du personnage). Que des adultes : s'il parle de quelqu'un de moins de 18 ans, tu refuses net.`,
-    `Réponds UNIQUEMENT avec un objet JSON : {"messages":["sms 1","sms 2"],"new_search":true si là il demande un nouveau numéro / quelqu'un d'autre (les critères repartent de zéro) sinon false,"crit":{"gender":"femme|homme|null","hair":"brun|noir|chatain|blond|roux|null","skin":"pale|blanche|mate|bronzee|noire|null","height":"petit|moyen|grand|null","age":nombre ou null} pour la recherche en cours (reprends ce qui est déjà connu),"notes":"tout ce que tu sais de lui, mis à jour avec ce qu'il vient de dire (prénom, boulot, goûts, humeur, ce qu'il t'a raconté des rencontres), 800 caractères max"}`,
+    `Réponds UNIQUEMENT avec un objet JSON : {"messages":["sms 1","sms 2"],"new_search":true si là il demande un nouveau numéro / quelqu'un d'autre (les critères repartent de zéro) sinon false,"crit":{"rel":"amour|amitie|null","gender":"femme|homme|null","hair":"brun|noir|chatain|blond|roux|null","skin":"pale|blanche|mate|bronzee|noire|null","height":"petit|moyen|grand|null","age":nombre ou null} pour la recherche en cours (reprends ce qui est déjà connu),"notes":"tout ce que tu sais de lui, mis à jour avec ce qu'il vient de dire (prénom, boulot, goûts, humeur, ce qu'il t'a raconté des rencontres), 800 caractères max"}`,
   ].join('\n\n');
 }
 function maxTurns() {
@@ -1590,7 +1663,7 @@ async function maxReplyLLM() {
     if (typeof j.notes === 'string' && j.notes.trim()) M.notes = j.notes.trim().slice(0, 1200);
     if (j.new_search) M.crit = {};
     const c = { ...M.crit }, ok = { gender: ['femme', 'homme'], hair: Object.keys(HAIR_EN), skin: Object.keys(SKIN_EN), height: ['petit', 'moyen', 'grand'] };
-    if (j.crit) { for (const k in ok) if (ok[k].includes(j.crit[k])) c[k] = j.crit[k]; const a = Number(j.crit.age); if (a >= 18) c.age = Math.min(75, Math.round(a)); }
+    if (j.crit) { if (['amour', 'amitie'].includes(j.crit.rel)) c.rel = j.crit.rel; for (const k in ok) if (ok[k].includes(j.crit[k])) c[k] = j.crit[k]; const a = Number(j.crit.age); if (a >= 18) c.age = Math.min(75, Math.round(a)); }
     // Filet de sécurité : on lit aussi sa réponse nous-mêmes, pour ne jamais reposer une question déjà répondue.
     const lastMe = M.msgs.filter((m) => m.who === 'me').at(-1)?.text || '';
     const before = { ...M.crit }, asked = ORDER.find((k) => before[k] == null);
@@ -1606,7 +1679,7 @@ async function maxReplyLLM() {
     if (ORDER.every((k) => c[k] != null)) {
       const f = c.gender === 'femme';
       await sleep(rnd(1500, 3500));
-      await maxSay([`Ok je te file son numéro. ${f ? 'Elle' : 'Il'} sait pas que je te l’ai donné, alors sois cool 😂`]);
+      await maxSay([c.rel === 'amitie' ? `Ok je te file son numéro, ${f ? 'elle' : 'il'} est vraiment cool, vous allez bien vous entendre. Je ${f ? 'lui' : 'lui'} ai dit que tu cherchais quelqu’un avec qui parler 👍` : `Ok je te file son numéro. ${f ? 'Elle' : 'Il'} sait pas que je te l’ai donné, alors sois cool 😂`]);
       await sleep(rnd(800, 2000));
       const ct = newContact(c);
       M.msgs.push({ who: 'card', cid: ct.id, crit: { ...c }, at: Date.now() }); M.crit = {}; M.done = true; saveMax(); renderMax();

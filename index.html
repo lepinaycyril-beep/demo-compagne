@@ -270,6 +270,10 @@ button{font:inherit;color:inherit;cursor:pointer}
   </select></label>
   <label class="field"><span>Nombre d’échanges</span><select id="sim-n" style="width:100%;height:44px;border-radius:12px;border:1px solid var(--border);background:var(--surface);color:var(--ink);padding:0 10px;font-size:16px"><option>10</option><option selected>20</option><option>30</option></select></label>
   <button class="cta" id="sim-go" style="margin-top:12px;background:transparent;color:var(--ink);border:1px solid var(--border)">Lancer une simulation</button>
+  <div style="margin-top:26px;font-size:15px;font-weight:600">Vérifier une photo</div>
+  <p class="note" style="margin-top:4px">Cherche la marque invisible que l’appli ajoute aux photos enregistrées, même rognées ou recompressées.</p>
+  <label class="cta" style="margin-top:10px;display:flex;align-items:center;justify-content:center;background:transparent;color:var(--ink);border:1px solid var(--border)">Choisir une photo<input type="file" id="wm-file" accept="image/*" hidden></label>
+  <p class="note" id="wm-out" aria-live="polite"></p>
   <button class="cta" id="restart" style="margin-top:28px">Tout recommencer (retour chez Max)</button>
   <p class="note">Démo : les réponses viennent d’OpenRouter (modèles gratuits) si tu as mis une clé, sinon de Pollinations (une réponse toutes les 30 secondes environ). Les photos viennent de Pollinations, avec un petit logo. La conversation reste dans ce navigateur. Personnages fictifs et adultes uniquement.</p>
   <button class="lnk" id="del-account" style="display:block;margin:34px auto 8px;font-size:13px;color:#C0392B">Supprimer mon compte et toutes mes données</button>
@@ -482,6 +486,12 @@ async function simulate(type, n) {
     }
   } finally { SIM = null; btn.textContent = 'Lancer une simulation'; }
 }
+$('#wm-file').onchange = async () => {
+  const f = $('#wm-file').files[0]; if (!f) return; $('#wm-out').textContent = 'Analyse…';
+  try { const r = await wmCheck(f); $('#wm-out').textContent = r.found ? `Marque trouvée : photo enregistrée depuis l’appli (score ${r.score.toFixed(1)}${r.scale < .99 ? `, réduite à ${Math.round(r.scale * 100)} %` : ''}).` : `Aucune marque trouvée (score ${r.score.toFixed(1)}, il faut plus de 6,5).`; }
+  catch { $('#wm-out').textContent = 'Impossible de lire cette image.'; }
+  $('#wm-file').value = '';
+};
 $('#sim-go').onclick = () => { if (SIM) { SIM.stop = true; return; } if (!dataOK()) { alert('Il faut d’abord tes deux accords (Mes accords).'); return; } simulate($('#sim-type').value, +$('#sim-n').value); };
 
 // ---------- Charte, confidentialité et profil (textes provisoires, en cours de rédaction)
@@ -1441,18 +1451,58 @@ $('#sel-save').onclick = () => { if (selected.size) savePhotos([...selected].map
 // Enregistrer : on prépare les fichiers à l'avance, pour que le partage iOS (« Enregistrer l'image ») s'ouvre tout de suite au toucher.
 const blobs = new Map();
 function prefetch(m) { if (!blobs.has(m.photo)) blobs.set(m.photo, fetch(m.photo).then((r) => r.ok ? r.blob() : null).catch(() => null)); return blobs.get(m.photo); }
-// Sur la copie enregistrée ou partagée seulement : un petit « AI » dans un coin (le logo de l'appli viendra à côté).
-// Dans l'appli, les photos restent intactes.
-// Sur la copie enregistrée ou partagée seulement : un petit « AI » dans un coin. Pas de logo sur les contenus (Cyril).
+// Marque invisible : un motif secret de ±3 niveaux de gris, répété en tuiles de 32 px sur TOUTE la photo.
+// Invisible à l'œil, il résiste au rognage et à la compression ; on le relit en repliant l'image sur une tuile
+// et en cherchant le motif (à tous les décalages, et à plusieurs échelles si la photo a été réduite).
+const WM_K = 32, WM_A = 3;
+const WM_T = (() => { const r = rngFrom(0x41494d4b), t = new Float32Array(WM_K * WM_K); for (let i = 0; i < t.length; i++) t[i] = r() < .5 ? -1 : 1; return t; })();
+function wmEmbed(g, w, h) {
+  const d = g.getImageData(0, 0, w, h), p = d.data;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = WM_A * WM_T[(y % WM_K) * WM_K + (x % WM_K)], o = (y * w + x) * 4; p[o] += v; p[o + 1] += v; p[o + 2] += v; }
+  g.putImageData(d, 0, 0);
+}
+function wmScore(g, w, h) {
+  const p = g.getImageData(0, 0, w, h).data, L = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) L[i] = .299 * p[i * 4] + .587 * p[i * 4 + 1] + .114 * p[i * 4 + 2];
+  const A = new Float32Array(WM_K * WM_K), n = new Float32Array(WM_K * WM_K);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x; let m = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) m += L[i + dy * w + dx];
+    const k = (y % WM_K) * WM_K + (x % WM_K); A[k] += L[i] - m / 9; n[k]++;
+  }
+  for (let k = 0; k < A.length; k++) A[k] /= n[k] || 1;
+  const c = new Float32Array(WM_K * WM_K);
+  for (let sy = 0; sy < WM_K; sy++) for (let sx = 0; sx < WM_K; sx++) { let s = 0; for (let y = 0; y < WM_K; y++) for (let x = 0; x < WM_K; x++) s += A[((y + sy) % WM_K) * WM_K + ((x + sx) % WM_K)] * WM_T[y * WM_K + x]; c[sy * WM_K + sx] = s; }
+  let bi = 0; for (let i = 1; i < c.length; i++) if (c[i] > c[bi]) bi = i;
+  let mu = 0, sd = 0, q = c.length - 1; for (let i = 0; i < c.length; i++) if (i !== bi) mu += c[i]; mu /= q;
+  for (let i = 0; i < c.length; i++) if (i !== bi) sd += (c[i] - mu) ** 2; sd = Math.sqrt(sd / q);
+  return (c[bi] - mu) / (sd || 1);
+}
+// Score > 6,5 = marque trouvée. On essaie aussi les échelles 100 % → 30 % pour une photo réduite.
+async function wmCheck(blob) {
+  const img = await createImageBitmap(blob); let best = { score: 0, scale: 1 };
+  for (let s = 1; s >= .3; s -= .025) {
+    const w = Math.round(img.width / s), h = Math.round(img.height / s);
+    if (w * h > 9e6) continue;
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d', { willReadFrequently: true });
+    g.drawImage(img, 0, 0, w, h); const sc = wmScore(g, w, h);
+    if (sc > best.score) best = { score: sc, scale: s };
+    if (best.score > 9) break;
+    await new Promise((r) => setTimeout(r, 0));
+  }
+  return { ...best, found: best.score > 6.5 };
+}
+// Sur la copie enregistrée ou partagée seulement : la marque invisible partout, et un tout petit « AI » dans un coin.
+// Pas de logo sur les contenus (Cyril). Dans l'appli, les photos restent intactes.
 async function watermark(b) {
   try {
     const img = await createImageBitmap(b), cv = document.createElement('canvas');
-    cv.width = img.width; cv.height = img.height; const g = cv.getContext('2d'); g.drawImage(img, 0, 0);
-    const u = Math.max(10, Math.round(Math.min(cv.width, cv.height) * .028)), pad = Math.round(u * .6), mg = Math.round(cv.width * .03);
+    cv.width = img.width; cv.height = img.height; const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+    wmEmbed(g, cv.width, cv.height);
+    const u = Math.max(8, Math.round(Math.min(cv.width, cv.height) * .018)), pad = Math.round(u * .5), mg = Math.round(cv.width * .02);
     g.font = `700 ${u}px -apple-system, system-ui, sans-serif`; const tw = g.measureText('AI').width;
-    const w = tw + pad * 2, h = u + pad * 1.4, x = cv.width - w - mg, y = cv.height - h - mg;
-    g.fillStyle = 'rgba(22,31,56,.55)'; g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, h / 2) : g.rect(x, y, w, h); g.fill();
-    g.fillStyle = 'rgba(255,255,255,.95)'; g.textBaseline = 'middle'; g.fillText('AI', x + pad, y + h / 2 + 1);
+    const w = tw + pad * 2, h = u + pad * 1.2, x = cv.width - w - mg, y = cv.height - h - mg;
+    g.fillStyle = 'rgba(22,31,56,.45)'; g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, h / 2) : g.rect(x, y, w, h); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.9)'; g.textBaseline = 'middle'; g.fillText('AI', x + pad, y + h / 2 + 1);
     return await new Promise((r) => cv.toBlob((x) => r(x || b), 'image/jpeg', .92));
   } catch { return b; }
 }

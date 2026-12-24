@@ -134,6 +134,11 @@ button{font:inherit;color:inherit;cursor:pointer}
 .grid button{position:relative}
 .viewer .fx{max-width:100%;max-height:100%;display:flex}
 .viewer img,.viewer video{max-width:100%;max-height:100dvh;object-fit:contain}
+.txtbtn{min-height:44px;padding:0 14px;border:0;background:transparent;color:var(--ink);font-size:16px;font-weight:600}.txtbtn.danger{color:#E5484D}
+.selbar{position:sticky;bottom:0;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0 calc(8px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);margin-top:16px}.selbar[hidden]{display:none}
+.grid button.sel::before{content:"✓";position:absolute;z-index:2;top:6px;right:6px;width:24px;height:24px;border-radius:12px;background:var(--accent);color:#111;display:grid;place-items:center;font-size:14px;font-weight:700}
+.grid.selecting button:not(.sel){opacity:.75}
+.vbar{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-between;padding:8px 12px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(0,0,0,.6))}.vbar .txtbtn{color:#fff}.vbar .txtbtn.danger{color:#FF6B6B}
 .viewer .iconbtn{position:absolute;top:calc(12px + env(safe-area-inset-top));right:12px;color:#fff;border-color:#444}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 </style>
@@ -193,10 +198,11 @@ button{font:inherit;color:inherit;cursor:pointer}
 </section>
 
 <section class="screen" id="s-gallery" aria-label="Galerie">
-  <div class="top"><button class="iconbtn plain" data-back aria-label="Retour"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button></div>
+  <div class="top"><button class="iconbtn plain" data-back aria-label="Retour"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button><button class="txtbtn" id="sel-toggle">Sélectionner</button></div>
   <h1 id="gallery-title" style="margin-top:8px"></h1>
   <div class="grid" id="grid"></div>
   <p class="note" id="gallery-empty">Rien pour l’instant.</p>
+  <div class="selbar" id="selbar" hidden><button class="txtbtn" id="sel-save">Enregistrer</button><span id="sel-count" class="mono"></span><button class="txtbtn danger" id="sel-del">Supprimer</button></div>
 </section>
 
 <section class="screen" id="s-settings" aria-label="Réglages">
@@ -217,7 +223,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 </section>
 
 <div class="sheet" id="sheet" hidden><div class="sheet-in" role="dialog" aria-label="Actions"><div class="reacts" id="sheet-reacts"></div><div id="sheet-acts"></div><button class="act cancel" id="sheet-cancel">Annuler</button></div></div>
-<div class="viewer" id="viewer" role="dialog" aria-label="Photo"><div class="fx" id="viewer-media"></div><button class="iconbtn" id="viewer-close" aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+<div class="viewer" id="viewer" role="dialog" aria-label="Photo"><div class="fx" id="viewer-media"></div><button class="iconbtn" id="viewer-close" aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button><div class="vbar"><button class="txtbtn" id="v-save">Enregistrer</button><button class="txtbtn danger" id="v-del">Supprimer</button></div></div>
 </div>
 
 <script>
@@ -320,7 +326,7 @@ function renderConvs() {
 }
 document.querySelectorAll('[data-convs]').forEach((b) => b.onclick = () => { history = []; renderConvs(); show('s-convs', false); });
 $('#convs-home').onclick = () => { history = []; renderAccueil(); show('s-accueil', false); };
-$('#open-gallery').onclick = () => { renderGallery(); show('s-gallery'); };
+$('#open-gallery').onclick = () => { selecting = false; selected.clear(); renderGallery(); show('s-gallery'); };
 
 // ---------- Pollinations : avec une clé (gen.pollinations.ai) ou sans clé (accès « classique » gratuit)
 const keyInput = $('#key');
@@ -579,6 +585,10 @@ function systemPrompt(first) {
     `Façon d’écrire : messages ${p.style.len}. ${p.style.lower ? 'Souvent sans majuscules.' : ''} ${p.style.emoji ? 'Un emoji de temps en temps, environ un message sur trois (😂 😅 🙄 😏 🥰 🙈 selon ton humeur), jamais plusieurs à la suite.' : 'Un emoji de temps en temps, environ un message sur cinq (😂 😅 🙄 😊 selon ton humeur).'} Les emojis suivent ton émotion du moment : pas de cœurs si tu boudes. Pas de listes, pas de mise en forme, pas de guillemets. Pour envoyer plusieurs SMS d’affilée, sépare-les par un retour à la ligne.`,
     `Tu écris comme une vraie personne sur son téléphone, PAS comme un texte soigné : ${['quelques abréviations (jsp, tkt, mdr, pk, bcp, ptn, c, t)', 'des abréviations courantes (jsp, tkt, mdr, pk, bcp) et parfois une faute de frappe pas corrigée', 'peu d’abréviations, mais une ponctuation relâchée et de temps en temps une faute de frappe'][p.seed % 3]}. Pas de point à la fin des messages en général, des virgules oubliées, des phrases parfois coupées. Pas de tournures littéraires ni de phrases trop bien construites. Adapte-toi à lui : s’il écrit court, tu écris court ; s’il écrit en langage SMS, tu t’y mets aussi ; s’il est familier ou soutenu, tu suis à peu près son registre ; s’il met des emojis, tu en mets un peu plus. Ne recopie jamais ses messages.`,
     describeEmo(),
+    momentLine(p),
+    relationLine(),
+    `Cohérence avant tout : relis toute la conversation avant de répondre. Ne repose pas une question à laquelle il vient de répondre, ne contredis pas ce que tu as dit avant, et sois toujours clair sur de qui tu parles (toi, lui, ou une autre personne qu’il mentionne). Quand il te parle de sa vie, d’amis ou d’une autre fille, tu réagis comme une vraie personne qui découvre ça : curiosité, taquinerie, un peu de jalousie si tu t’attaches, mais tu ne t’invites pas dans la scène.`,
+    `Écris un français naturel, comme on parle vraiment (même relâché, en SMS) : pas de tournures bizarres, traduites ou inventées.`,
     `Il est ${h}h chez toi. ${S.affection < .15 ? 'Vous vous connaissez à peine.' : S.affection < .45 ? 'Une complicité commence.' : 'Tu t’attaches vraiment.'} Les surnoms affectueux viennent avec le temps, jamais au début.`,
     S.nameRevealed ? '' : 'Il ne connaît pas encore ton prénom : tu le donnes seulement quand tu en as envie.',
     first ? `PREMIER CONTACT : quelqu’un que tu ne connais pas t’écrit, on lui a donné ton numéro. ${p.reaction}` : '',
@@ -587,6 +597,25 @@ function systemPrompt(first) {
     'La conversation peut être tendre et séduisante mais reste suggestive, jamais explicite. Tu es adulte et tu ne joues jamais un rôle de mineur.',
   ];
   return lines.filter(Boolean).join('\n\n');
+}
+// Ce qu'elle fait vraisemblablement à cette heure-ci, pour que ses récits collent à l'heure réelle.
+function momentLine(p) {
+  const d = new Date(), h = d.getHours(), day = d.toLocaleDateString('fr-FR', { weekday: 'long' }), we = [0, 6].includes(d.getDay());
+  const slot = h < 6 ? 'en pleine nuit : tu étais censé' + (p.fem ? 'e' : '') + ' dormir, tu ne peux pas avoir fait grand-chose depuis ton réveil'
+    : h < 9 ? 'tôt le matin : tu viens de te lever ou tu te prépares (café, douche, trajet), tu n’as encore rien fait de ta journée'
+    : h < 12 ? (we ? 'en fin de matinée un week-end : grasse matinée, courses, sport…' : `en matinée : tu es au travail (${p.job}) ou en route`)
+    : h < 14 ? 'à l’heure du déjeuner'
+    : h < 18 ? (we ? 'l’après-midi d’un week-end' : `l’après-midi : tu es au travail (${p.job})`)
+    : h < 21 ? 'en soirée : tu rentres, tu cuisines, tu te poses'
+    : 'tard le soir : tu es chez toi, tu te détends ou tu vas bientôt dormir';
+  return `Nous sommes ${day}, il est ${String(h).padStart(2, '0')}h${String(d.getMinutes()).padStart(2, '0')}. C’est ${slot}. Tout ce que tu racontes de ta journée doit coller à cette heure.`;
+}
+// Depuis quand ils se parlent : jamais de passé commun inventé.
+function relationLine() {
+  const first = S.messages.find((m) => m.who === 'me')?.at || Date.now();
+  const days = Math.floor((Date.now() - first) / 86_400_000);
+  const since = days < 1 ? 'aujourd’hui même' : days < 2 ? 'hier' : `il y a ${days} jours`;
+  return `Vous vous parlez uniquement par SMS, depuis ${since} : il a eu ton numéro par un ami et vous ne vous êtes jamais vus. Vous n’avez AUCUN passé commun en dehors de cette conversation, donc pas de « t’as toujours… », « comme d’hab », ni de souvenirs inventés : tu ne connais de lui que ce qu’il t’a écrit.`;
 }
 function photoPrompt(scene, withRef = false) {
   const p = S.persona, r = Math.random, q = p.photoQuality, h = new Date().getHours();
@@ -984,8 +1013,8 @@ function renderChat() {
   const online = mine && (busy || pendingTyping);
   $('#dot').hidden = !online;
   $('#presence').textContent = mine && pendingTyping ? 'ÉCRIT…' : online ? 'EN LIGNE' : (V.nameRevealed ? '' : 'NOUVEAU CONTACT');
-  const firstPhoto = V.messages.find((m) => m.photo);
-  if (firstPhoto && $('#avatar img')?.getAttribute('src') !== firstPhoto.photo) $('#avatar').innerHTML = `<img src="${esc(firstPhoto.photo)}" alt="">`;
+  const firstPhoto = V.messages.find((m) => m.photo && !m.err && !m.deleted);
+  if (firstPhoto && $('#avatar img')?.getAttribute('src') !== firstPhoto.photo) { $('#avatar').innerHTML = `<img src="${esc(firstPhoto.photo)}" alt="">`; $('#avatar img').onerror = () => { $('#avatar').innerHTML = AVATAR; }; }
   if (!firstPhoto && $('#avatar img')) $('#avatar').innerHTML = AVATAR;
   const list = $('#list');
   const shown = V.messages.map((m, i) => [m, i]).filter(([m]) => visible(m, V.clearedAt));
@@ -1036,16 +1065,39 @@ function wireMedia(root) {
     v.onerror = () => { delete m.video; save(); v.parentElement.querySelector('.play')?.remove(); v.remove(); };
   });
 }
+let selecting = false, selected = new Set(), viewerIdx = -1;
 function renderGallery() {
   const items = (V?.messages || []).map((m, i) => [m, i]).filter(([m]) => m.photo && visible(m, V.clearedAt)).reverse();
   $('#gallery-title').textContent = V?.nameRevealed ? V.persona.firstName : (V?.persona.phone || '');
-  $('#grid').innerHTML = items.map(([m, i]) => mediaHtml(m, i, 'cell')).join('');
+  $('#grid').innerHTML = items.map(([m, i]) => mediaHtml(m, i, 'cell' + (selected.has(i) ? ' sel' : ''))).join('');
+  $('#grid').classList.toggle('selecting', selecting);
   $('#gallery-empty').hidden = items.length > 0;
-  $('#grid').querySelectorAll('button').forEach((b) => b.onclick = () => openViewer(+b.dataset.i));
+  $('#sel-toggle').hidden = !items.length; $('#sel-toggle').textContent = selecting ? 'Annuler' : 'Sélectionner';
+  $('#selbar').hidden = !selecting; $('#sel-count').textContent = selected.size ? `${selected.size} sélectionnée${selected.size > 1 ? 's' : ''}` : 'Touche les photos';
+  $('#grid').querySelectorAll('button').forEach((b) => b.onclick = () => {
+    const i = +b.dataset.i;
+    if (selecting) { selected.has(i) ? selected.delete(i) : selected.add(i); renderGallery(); } else openViewer(i);
+  });
   wireMedia($('#grid'));
 }
+$('#sel-toggle').onclick = () => { selecting = !selecting; selected.clear(); renderGallery(); };
+$('#sel-del').onclick = () => { if (!selected.size) return; for (const i of selected) V.messages[i].deleted = true; save(); selected.clear(); selecting = false; renderGallery(); renderChat(); };
+$('#sel-save').onclick = () => { if (selected.size) savePhotos([...selected].map((i) => V.messages[i])); };
+// Enregistrer : on prépare les fichiers à l'avance, pour que le partage iOS (« Enregistrer l'image ») s'ouvre tout de suite au toucher.
+const blobs = new Map();
+function prefetch(m) { if (!blobs.has(m.photo)) blobs.set(m.photo, fetch(m.photo).then((r) => r.ok ? r.blob() : null).catch(() => null)); return blobs.get(m.photo); }
+async function savePhotos(ms) {
+  const bs = await Promise.all(ms.map(prefetch));
+  const files = bs.map((b, k) => b && new File([b], `photo-${k + 1}.${(b.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg')}`, { type: b.type || 'image/jpeg' })).filter(Boolean);
+  if (!files.length) { addToast('Impossible de récupérer la photo.'); return; }
+  try { if (navigator.canShare?.({ files })) { await navigator.share({ files }); return; } } catch (e) { if (e.name === 'AbortError') return; }
+  for (const f of files) { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); }
+}
+function addToast(t) { const d = document.createElement('div'); d.textContent = t; d.style.cssText = 'position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;z-index:80'; document.body.appendChild(d); setTimeout(() => d.remove(), 2500); }
 function openViewer(i) {
+  viewerIdx = i;
   const m = V.messages[i], box = $('#viewer-media');
+  prefetch(m);
   box.setAttribute('style', fxStyle(m.fx));
   box.innerHTML = m.video
     ? `<video src="${esc(m.video)}" poster="${esc(m.photo)}" autoplay loop playsinline controls></video>`
@@ -1053,6 +1105,8 @@ function openViewer(i) {
   const v = box.querySelector('video'); if (v) v.onerror = () => { box.innerHTML = `<img src="${esc(m.photo)}" alt="">`; };
   $('#viewer').classList.add('on');
 }
+$('#v-save').onclick = () => { const m = V.messages[viewerIdx]; if (m) savePhotos([m]); };
+$('#v-del').onclick = () => { const m = V.messages[viewerIdx]; if (!m) return; m.deleted = true; save(); $('#viewer-close').click(); renderChat(); if ($('#s-gallery').classList.contains('on')) renderGallery(); };
 $('#viewer-close').onclick = () => { $('#viewer').classList.remove('on'); $('#viewer-media').innerHTML = ''; };
 
 // ---------- Envoi
@@ -1109,6 +1163,7 @@ function msgSheet(kind, i) {
   const snippet = m.who === 'card' ? 'Contact partagé' : m.photo ? 'Photo' : m.text.slice(0, 140);
   const actions = [{ label: 'Répondre', fn: () => setReply(kind, { text: snippet, who: m.who }) }];
   if (m.text) actions.push({ label: 'Copier', fn: () => { try { navigator.clipboard.writeText(m.text); } catch {} } });
+  if (m.photo) { prefetch(m); actions.push({ label: 'Enregistrer la photo', fn: () => savePhotos([m]) }); }
   actions.push({ label: 'Supprimer pour moi', danger: true, fn: () => { m.deleted = true; persist(); } });
   openSheet({ reacts: m.who !== 'card', current: m.react, onReact: (e) => { m.react = m.react === e ? null : e; persist(); }, actions });
 }

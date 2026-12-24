@@ -733,6 +733,26 @@ function refUrl() {
 // Une photo : avec clé, à partir du visage de référence (klein) ; sinon, description seule.
 // « alt » sert de secours si la version avec référence ne charge pas.
 // Jamais un autre visage : si la version avec référence échoue, on réessaie avec la référence (autre tirage), pas sans.
+// Son chez-soi et ses objets, fixes, pour que sa cuisine ou son chat restent les mêmes d'une photo à l'autre.
+function homeSheet(p) {
+  const r = rngFrom((p.seed ^ 0x51ed270b) >>> 0);
+  const pet = r() < .45 ? pick(r, ['a ginger tabby cat', 'a black cat with white paws', 'a grey striped cat', 'a small brown and white dog (jack russell)', 'a golden retriever dog']) : '';
+  return {
+    home: `${pick(r, ['small apartment with white walls and light wood floor', 'old apartment with exposed beams and a worn parquet floor', 'modern studio with grey sofa and big window', 'cozy flat with plants everywhere and a green velvet sofa'])}, ${pick(r, ['kitchen with white tiles and wooden countertop', 'small kitchen with dark green cabinets', 'kitchen with black countertop and open shelves', 'kitchen with blue tiles and a little window'])}`,
+    pet,
+    petFr: pet ? { 'a ginger tabby cat': 'un chat roux tigré', 'a black cat with white paws': 'un chat noir aux pattes blanches', 'a grey striped cat': 'un chat gris tigré', 'a small brown and white dog (jack russell)': 'un petit jack russell', 'a golden retriever dog': 'un golden retriever' }[pet] : '',
+  };
+}
+// Photo de sa vie où elle n'apparaît pas (le gâteau, le paysage, son chat) : pas de visage de référence, personne dessus.
+function homeFr(p) { const H = homeSheet(p); return `ton appart ne change pas${H.petFr ? `, et tu as ${H.petFr}` : ', pas d’animal'}`; }
+function scenePhotoUrls(scene, flaw) {
+  const p = S.persona, H = homeSheet(p), seed = (p.seed + S.messages.length * 7919) % 1_000_000, h = new Date().getHours();
+  const light = h >= 22 || h < 6 ? 'at night, dim lamp light' : h >= 18 ? 'evening, warm indoor light' : 'daylight';
+  const fl = { none: 'sharp focus', tilted: 'slightly tilted framing', crop: 'awkward framing', dark: 'underexposed', flash: 'harsh phone flash', backlit: 'backlit', blur: 'slight motion blur', grain: 'visible noise' }[flaw] || 'sharp focus';
+  const homey = /home|kitchen|living|sofa|couch|bed|cat|dog|pet|apartment|flat|table|cake|oven/i.test(scene);
+  const prompt = `amateur smartphone photo, point of view of the person holding the phone, ${scene}${homey ? `, in ${H.home}` : ''}${H.pet && /cat|dog|pet/i.test(scene) ? `, the pet is ${H.pet}` : ''}, ${light}, ${fl}, unedited, no filter, candid, no people, no faces, not a professional photo`;
+  return { photo: imageUrl(prompt, seed, '&model=tongyi-mai/z-image-turbo'), alt: imageUrl(prompt, (seed + 104729) % 1_000_000, '&model=tongyi-mai/z-image-turbo') };
+}
 function photoUrls(scene, flaw) {
   const seed = (S.persona.seed + S.messages.length * 7919) % 1_000_000;
   if (!KEY()) return { photo: imageUrl(photoPrompt(scene, false, flaw), seed, '&model=tongyi-mai/z-image-turbo') };
@@ -973,7 +993,7 @@ function systemPrompt(first) {
     `Il est ${h}h chez toi. ${S.affection < .15 ? 'Vous vous connaissez à peine.' : S.affection < .45 ? 'Une complicité commence.' : 'Tu t’attaches vraiment.'} Les surnoms affectueux viennent avec le temps, jamais au début.`,
     S.nameRevealed ? '' : 'Il ne connaît pas encore ton prénom : tu le donnes seulement quand tu en as envie.',
     first ? `PREMIER CONTACT : quelqu’un que tu ne connais pas t’écrit, on lui a donné ton numéro. ${p.reaction}` : '',
-    !first && S.affection > .1 ? 'Si c’est naturel (il te le demande et tu en as envie, ou tu veux lui montrer ce que tu fais), tu peux envoyer une photo de toi en ajoutant à la fin une ligne [PHOTO: description courte ' + (SAMPLE ? 'en français' : 'en anglais') + ' : où tu es en ce moment, ce que tu fais, ta tenue, ton expression]. La photo doit coller à la conversation et à l’heure qu’il est (le soir chez toi, la nuit dans ton lit, au travail en journée…). Pas souvent. Tu peux refuser.' : '',
+    !first && S.affection > .1 ? 'Si c’est naturel (il te le demande et tu en as envie, ou tu veux lui montrer ce que tu fais), tu peux envoyer une photo de toi en ajoutant à la fin une ligne [PHOTO: description courte ' + (SAMPLE ? 'en français' : 'en anglais') + ' : où tu es en ce moment, ce que tu fais, ta tenue, ton expression]. La photo doit coller à la conversation et à l’heure qu’il est (le soir chez toi, la nuit dans ton lit, au travail en journée…). Pas souvent. Tu peux refuser. Tu peux aussi envoyer une photo de ta vie SANS toi dessus (ton gâteau, ton assiette, le paysage, la vue de ta fenêtre, ton animal, un concert vu de la salle) avec une ligne [VUE: description courte ' + (SAMPLE ? 'en français' : 'en anglais') + ' de ce qu’on voit]. Chez toi : ' + homeFr(p) + '.' : '',
     !first && KEY() && !SAMPLE && S.affection > .25 ? 'Très rarement, à la place d’une photo, tu peux envoyer une petite vidéo de quelques secondes avec une ligne [VIDEO: description courte en anglais de la scène et de ce que tu fais, par ex. waving at the camera and laughing on the couch].' : '',
     'La conversation peut être tendre et séduisante mais reste suggestive, jamais explicite. Tu es adulte et tu ne joues jamais un rôle de mineur.',
   ];
@@ -1290,9 +1310,12 @@ async function reply({ spontaneous = '', contact = S } = {}) {
     if (spontaneous) turns2.push({ role: 'user', content: '(il ne t’a rien écrit)' });
     const raw = await pollText([{ role: 'system', content: sys }, ...turns2]);
     if (!raw) return;
-    const photo = (/\[PHOTO:\s*([^\]]+)\]/i.exec(raw) || [])[1];
-    const video = KEY() && !SAMPLE ? (/\[VID[EÉ]O:\s*([^\]]+)\]/i.exec(raw) || [])[1] : null;
-    let text = raw.replace(/\[(PHOTO|VID[EÉ]O):[^\]]*\]/gi, '').replace(/^["«\s]+|["»\s]+$/g, '').trim();
+    const vtag = (/\[VID[EÉ]O:\s*([^\]]+)\]/i.exec(raw) || [])[1];
+    // Les vidéos sont payantes : jamais en surprise (sans qu'il ait écrit), une photo à la place.
+    const vue = (/\[VUE:\s*([^\]]+)\]/i.exec(raw) || [])[1];
+    const photo = (/\[PHOTO:\s*([^\]]+)\]/i.exec(raw) || [])[1] || vue || (spontaneous ? vtag : undefined);
+    const video = KEY() && !SAMPLE && !spontaneous ? vtag : null;
+    let text = raw.replace(/\[(PHOTO|VUE|VID[EÉ]O):[^\]]*\]/gi, '').replace(/^["«\s]+|["»\s]+$/g, '').trim();
     if (guard(text) && !g0) text = 'bon, on parle d’autre chose ?';
     if (!S.nameRevealed && new RegExp(`\\b${S.persona.firstName}\\b`, 'i').test(text)) S.nameRevealed = true;
     const parts = text.split(/\n+/).map((x) => x.trim()).filter(Boolean).slice(0, 4);
@@ -1317,7 +1340,7 @@ async function reply({ spontaneous = '', contact = S } = {}) {
       else {
         if (!KEY()) { const wait = lastImage + 46_000 - Date.now(); if (wait > 0) await sleep(wait); }
         lastImage = Date.now();
-        const flaw = pickFlaw(scene); const m = { ...photoUrls(scene.slice(0, 200), flaw), desc: scene.slice(0, 200), fx: photoFx(flaw), flaw, at: Date.now() };
+        const flaw = pickFlaw(scene); const m = { ...(vue && !video ? scenePhotoUrls(scene.slice(0, 200), flaw) : photoUrls(scene.slice(0, 200), flaw)), desc: scene.slice(0, 200), fx: photoFx(flaw), flaw, at: Date.now() };
         if (video) m.video = videoUrl(scene.slice(0, 200), m.photo);
         pushHer(m); save(); renderChat();
       }
@@ -1367,6 +1390,8 @@ function scheduleSpontaneous() {
   if (ritualDue(S)) { const c = S; spontTimer = setTimeout(() => { c.ritual.last = Math.floor(arcNow() / DAY); save(); reply({ contact: c, spontaneous: `c’est l’heure de votre petit rituel : ${c.ritual.what}` }); }, rnd(1, 15) * 60_000); return; }
   const ast = arcUpdate(S), fresh = ast?.past.find((x) => !x.told && arcNow() - x.at < 2 * DAY);
   if (fresh) { const c = S; spontTimer = setTimeout(() => { fresh.told = true; save(); reply({ contact: c, spontaneous: `il vient de se passer ça dans ta vie et tu as envie de lui raconter : ${fresh.text}` }); }, rnd(2, 8) * 60_000); return; }
+  // Envois surprises : de temps en temps une photo ou un selfie de ce qu'elle vit là, maintenant, sans qu'il ait rien demandé.
+  if (S.affection > .1 && Math.random() < .3) { const c = S; spontTimer = setTimeout(() => reply({ contact: c, spontaneous: pick(Math.random, ['tu as envie de lui envoyer, par surprise, un selfie de toi là maintenant, avec un petit mot', 'tu lui envoies par surprise une photo de ta vie, SANS toi dessus, de ce que tu vis ou vois là (ce que tu cuisines, ton assiette, un paysage, la vue, ton animal si tu en as un, un truc drôle croisé dans la rue), avec un petit mot : ligne [VUE: …]', 'tu lui envoies par surprise une photo de ta vie, SANS toi dessus, liée à ce que tu vis en ce moment, avec un petit mot : ligne [VUE: …]', 'tu lui envoies par surprise un selfie un peu raté ou rigolo de ton moment']) + ' : ajoute la ligne [PHOTO: …] (toi dessus) ou [VUE: …] (sans toi) qui colle à l’heure, au temps qu’il fait et à ce que tu vis en ce moment (fêtes, ton histoire)' }), rnd(6, 20) * 60_000); return; }
   spontTimer = setTimeout(() => reply({ spontaneous: pick(Math.random, ['tu penses à lui', 'tu t’ennuies un peu', 'il t’est arrivé un truc que tu as envie de raconter', 'tu veux prendre de ses nouvelles']) }), rnd(4, 12) * 60_000 * (1 - .5 * emoState().e.manque));
 }
 

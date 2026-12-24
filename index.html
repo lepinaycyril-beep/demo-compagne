@@ -488,7 +488,7 @@ async function simulate(type, n) {
 }
 $('#wm-file').onchange = async () => {
   const f = $('#wm-file').files[0]; if (!f) return; $('#wm-out').textContent = 'Analyse…';
-  try { const r = await wmCheck(f); $('#wm-out').textContent = r.found ? `Marque trouvée : photo enregistrée depuis l’appli (score ${r.score.toFixed(1)}${r.scale < .99 ? `, réduite à ${Math.round(r.scale * 100)} %` : ''}).` : `Aucune marque trouvée (score ${r.score.toFixed(1)}, il faut plus de 6,5).`; }
+  try { const r = await wmCheck(f); $('#wm-out').textContent = r.found ? `Marque trouvée : photo enregistrée depuis l’appli (score ${r.score.toFixed(1)}${Math.abs(r.scale - 1) > .01 ? `, ${r.scale > 1 ? 'agrandie' : 'réduite'} à ${Math.round(r.scale * 100)} %` : ''}).` : `Aucune marque trouvée (score ${r.score.toFixed(1)}, il faut plus de 6,5).`; }
   catch { $('#wm-out').textContent = 'Impossible de lire cette image.'; }
   $('#wm-file').value = '';
 };
@@ -1477,17 +1477,45 @@ function wmScore(g, w, h) {
   for (let i = 0; i < c.length; i++) if (i !== bi) sd += (c[i] - mu) ** 2; sd = Math.sqrt(sd / q);
   return (c[bi] - mu) / (sd || 1);
 }
-// Score > 6,5 = marque trouvée. On essaie aussi les échelles 100 % → 30 % pour une photo réduite.
+// Score > 6,5 = marque trouvée. Si la photo a été agrandie ou réduite (capture d'écran, zoom, envoi),
+// on retrouve d'abord la taille de la tuile grâce à la répétition du motif, puis on la ramène à 32 px.
+function wmHighpass(g, w, h) {
+  const p = g.getImageData(0, 0, w, h).data, L = new Float32Array(w * h), H = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) L[i] = .299 * p[i * 4] + .587 * p[i * 4 + 1] + .114 * p[i * 4 + 2];
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; let m = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) m += L[i + dy * w + dx]; H[i] = L[i] - m / 9; }
+  return H;
+}
+function wmPeriods(H, w, h) {
+  const ac = new Float32Array(101); let e = 0;
+  for (let y = 2; y < h - 2; y += 3) for (let x = 2; x < w - 2; x++) e += H[y * w + x] ** 2;
+  for (let l = 8; l <= 100; l++) {
+    let s = 0;
+    for (let y = 2; y < h - 2; y += 3) { const r = y * w; for (let x = 2; x < w - 2 - l; x++) s += H[r + x] * H[r + x + l]; }
+    for (let y = 2; y < h - 2 - l; y += 3) { const r = y * w; for (let x = 2; x < w - 2; x += 1) s += H[r + x] * H[r + l * w + x]; }
+    ac[l] = s / (e || 1);
+  }
+  const peaks = [];
+  for (let l = 9; l < 100; l++) if (ac[l] > ac[l - 1] && ac[l] >= ac[l + 1]) { const d = .5 * (ac[l - 1] - ac[l + 1]) / (ac[l - 1] - 2 * ac[l] + ac[l + 1] || 1); peaks.push({ p: l + d, v: ac[l] }); }
+  peaks.sort((a, b) => b.v - a.v);
+  const out = [];
+  for (const { p } of peaks.slice(0, 4)) for (let n = 1; n <= 3; n++) { const s = p / n / WM_K; if (s >= .3 && s <= 3 && Math.abs(s - 1) > .01 && !out.some((x) => Math.abs(x / s - 1) < .01)) out.push(s); }
+  return out;
+}
 async function wmCheck(blob) {
-  const img = await createImageBitmap(blob); let best = { score: 0, scale: 1 };
-  for (let s = 1; s >= .3; s -= .025) {
-    const w = Math.round(img.width / s), h = Math.round(img.height / s);
-    if (w * h > 9e6) continue;
-    const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d', { willReadFrequently: true });
-    g.drawImage(img, 0, 0, w, h); const sc = wmScore(g, w, h);
-    if (sc > best.score) best = { score: sc, scale: s };
-    if (best.score > 9) break;
-    await new Promise((r) => setTimeout(r, 0));
+  const img = await createImageBitmap(blob);
+  const at = (s) => { const w = Math.round(img.width / s), h = Math.round(img.height / s); const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, w, h); return [g, w, h]; };
+  let best = { score: wmScore(...at(1)), scale: 1 };
+  if (best.score <= 9 && img.width * img.height <= 16e6) {
+    const [g, w, h] = at(1), cands = wmPeriods(wmHighpass(g, w, h), w, h);
+    const tryAt = (s) => { const [g2, w2, h2] = at(s); if (w2 * h2 > 9e6) return 0; const sc = wmScore(g2, w2, h2); if (sc > best.score) best = { score: sc, scale: s }; return sc; };
+    for (const c of cands) {
+      if (best.score > 12) break;
+      // grossier (±3 %, pas de 0,2 %), puis fin autour du meilleur (pas de 0,04 %)
+      let top = { sc: 0, s: c };
+      for (let k = -15; k <= 15; k++) { const s = c * (1 + k * .002), sc = tryAt(s); if (sc > top.sc) top = { sc, s }; if (k % 5 === 0) await new Promise((r) => setTimeout(r, 0)); }
+      for (let k = -5; k <= 5; k++) tryAt(top.s * (1 + k * .0004));
+      await new Promise((r) => setTimeout(r, 0));
+    }
   }
   return { ...best, found: best.score > 6.5 };
 }

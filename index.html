@@ -98,12 +98,26 @@ button{font:inherit;color:inherit;cursor:pointer}
 .note{font-size:13px;color:var(--muted);line-height:1.5;margin-top:16px}
 /* Accueil : l'immeuble la nuit */
 #consent,#doc{position:fixed;inset:0;z-index:50;background:var(--bg);color:var(--ink);overflow:auto;padding:calc(28px + env(safe-area-inset-top)) 22px calc(24px + env(safe-area-inset-bottom))}
+/* Le premier lancement se joue devant l'immeuble de l'accueil : fond transparent, panneau sombre lisible */
+#consent{background:linear-gradient(180deg,rgba(10,13,22,.15),rgba(10,13,22,.55));color:#F1EDE4;display:flex;flex-direction:column;justify-content:flex-end;padding:calc(20px + env(safe-area-inset-top)) 14px calc(16px + env(safe-area-inset-bottom));transition:opacity .6s}
+#consent.out{opacity:0;pointer-events:none}
+#consent>.draft{align-self:flex-start;margin:0 0 auto 6px}
+#consent .step{background:rgba(14,18,30,.78);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.08);border-radius:24px;padding:22px 20px 18px;margin-top:14px;max-height:calc(100% - 50px);overflow:auto}
+#consent .step .cta{background:#E3B26E;color:#121821}
+#consent .step .cta:disabled{background:#3A4152;color:#8A90A0}
+#consent #c-refuse{background:transparent!important;color:#F1EDE4!important;border:1px solid rgba(255,255,255,.3)!important}
+#consent .lead{color:#D5D8E0}
+#consent .lnk{color:#F1EDE4}
+#consent .field span{color:#B3B8C6}
+#consent .field input{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.2);color:#F1EDE4;color-scheme:dark}
+body.consenting #s-accueil .fg{opacity:0}
+body.consenting #acc-settings{visibility:hidden}
 #consent[hidden],#doc[hidden]{display:none}
 #consent h1{font-size:26px;line-height:1.2;margin:8px 0 14px}
-#consent .step{display:flex;flex-direction:column;min-height:calc(100% - 40px)}
+#consent .step{display:flex;flex-direction:column}
 #consent .step[hidden]{display:none}
 #consent .lead{font-size:16px;line-height:1.5;margin:0 0 14px}
-#consent .step .cta{margin-top:auto}
+#consent .step .cta{margin-top:10px}
 .ck2{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line);height:auto}
 #doc .muted{color:var(--muted);font-size:13px}
 #doc ul{padding-left:20px;margin:0 0 8px}
@@ -112,8 +126,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 #consent .pt{display:flex;gap:12px;margin:16px 0;font-size:15px;line-height:1.45}
 #consent .pt b{display:block;margin-bottom:2px}
 #consent .pt i{font-style:normal;font-size:20px;line-height:1.2;flex:none;width:26px}
-#consent label.ck{display:flex;gap:12px;align-items:flex-start;font-size:15px;line-height:1.4;padding:10px 0;border-top:1px solid var(--line)}
-#consent label.ck input{width:22px;height:22px;flex:none;margin:0;accent-color:var(--ink)}
+#consent label.ck{display:flex;gap:12px;align-items:flex-start;font-size:15px;line-height:1.4;padding:10px 0;border-top:1px solid rgba(255,255,255,.12)}
+#consent label.ck input{width:22px;height:22px;flex:none;margin:0;accent-color:#E3B26E}
 .lnk{background:none;border:0;padding:0;color:var(--ink);text-decoration:underline;font:inherit}
 .draft{display:inline-block;font-size:11px;letter-spacing:.06em;background:#FFE7A3;color:#5A4300;border-radius:6px;padding:3px 7px;margin-bottom:10px}
 #doc h2{font-size:17px;margin:20px 0 6px}
@@ -515,11 +529,11 @@ const finishConsent = (ok) => {
   const both = ok && $('#ck-intime').checked && $('#ck-presta').checked;
   store.set('consent', { v: CONSENT_V, at: Date.now(), charte: Date.now(), intime: ok && $('#ck-intime').checked ? Date.now() : null, presta: ok && $('#ck-presta').checked ? Date.now() : null });
   if (ok && !both) { $('#c-accept').textContent = 'Coche les deux cases'; setTimeout(() => { $('#c-accept').textContent = 'J’accepte'; }, 1800); return; }
-  $('#consent').hidden = true; syncAccords();
+  $('#consent').classList.add('out'); document.body.classList.remove('consenting'); setTimeout(() => { $('#consent').hidden = true; $('#consent').classList.remove('out'); }, 650); syncAccords();
 };
 $('#c-accept').onclick = () => finishConsent(true);
 $('#c-refuse').onclick = () => finishConsent(false);
-if ((CONSENT().v || 0) < CONSENT_V) { $('#consent').hidden = false; step(1); }
+if ((CONSENT().v || 0) < CONSENT_V) { $('#consent').hidden = false; document.body.classList.add('consenting'); step(1); }
 function syncAccords() { const c = CONSENT(); $('#acc-intime').checked = !!c.intime; $('#acc-presta').checked = !!c.presta; $('#acc-note').hidden = dataOK(); }
 [['#acc-intime', 'intime'], ['#acc-presta', 'presta']].forEach(([sel, k]) => $(sel).onchange = () => {
   const c = CONSENT();

@@ -284,6 +284,10 @@ body.consenting #acc-settings{visibility:hidden}
   </select></label>
   <label class="field"><span>Nombre d’échanges</span><select id="sim-n" style="width:100%;height:44px;border-radius:12px;border:1px solid var(--border);background:var(--surface);color:var(--ink);padding:0 10px;font-size:16px"><option>10</option><option selected>20</option><option>30</option></select></label>
   <button class="cta" id="sim-go" style="margin-top:12px;background:transparent;color:var(--ink);border:1px solid var(--border)">Lancer une simulation</button>
+  <div style="margin-top:18px;font-size:15px;font-weight:600">Histoires de vie (test)</div>
+  <p class="note" style="margin-top:4px">Chaque perso vit une histoire qui avance en vrai, jour après jour. Pour tester sans attendre des semaines, avance le temps : le perso raconte alors ce qui s’est passé.</p>
+  <div style="display:flex;gap:8px;margin-top:8px"><button class="cta" id="t-plus" style="flex:1;margin:0;background:transparent;color:var(--ink);border:1px solid var(--border)">+3 jours</button><button class="cta" id="t-reset" style="flex:1;margin:0;background:transparent;color:var(--ink);border:1px solid var(--border)">Temps normal</button></div>
+  <div class="note" id="arcs-out" style="white-space:pre-line"></div>
   <div style="margin-top:26px;font-size:15px;font-weight:600">Vérifier une photo</div>
   <p class="note" style="margin-top:4px">Cherche la marque invisible que l’appli ajoute aux photos enregistrées, même rognées ou recompressées.</p>
   <label class="cta" style="margin-top:10px;display:flex;align-items:center;justify-content:center;background:transparent;color:var(--ink);border:1px solid var(--border)">Choisir une photo<input type="file" id="wm-file" accept="image/*" hidden></label>
@@ -435,7 +439,7 @@ function makePersona(c) {
     style: { lower: r() < (young ? .55 : .2), emoji: r() < (young ? .5 : .2), len: pick(r, ['très courts', 'courts', 'courts', 'un peu plus longs quand le sujet t’intéresse']), cps: rnd(young ? 4.5 : 3, young ? 8 : 6) },
     // Description du visage, fixe pour tout le perso, pour que ses photos se ressemblent.
     face: `${pick(r, FACE)}, ${pick(r, EYES)}, ${pickN(r, DETAILS, 2).join(', ')}, ${pick(r, HAIRSTYLE[c.gender])} ${HAIR_EN[c.hair]}, ${SKIN_EN[c.skin]}`,
-    photoQuality: rnd(.1, .8),
+    photoQuality: rnd(.1, .8), sheet: true, born: Date.now(),
     phone: `0${r() < .5 ? 6 : 7} •• •• •• ${String(Math.floor(r() * 100)).padStart(2, '0')}`,
     crit: { ...c },
   };
@@ -506,6 +510,15 @@ $('#wm-file').onchange = async () => {
   catch { $('#wm-out').textContent = 'Impossible de lire cette image.'; }
   $('#wm-file').value = '';
 };
+function renderArcs() {
+  const sh = store.get('timeShift', 0) || 0, out = [];
+  out.push(sh ? `Temps avancé de ${Math.round(sh / DAY)} jours (nous sommes le ${fdate(arcNow())}).` : 'Temps normal.');
+  for (const c of CONTACTS) { const st = arcUpdate(c); if (!st) continue; out.push(`\n${c.persona.firstName} · ${c.arc.title}\n${st.past.slice(-3).map((x) => '✓ ' + fdate(x.at) + ' : ' + x.text).join('\n') || '(rien encore)'}${st.next ? '\n→ ' + fdate(st.next.at) + ' : ' + (st.next.type === 'match' ? 'match contre ' + st.next.vs : (st.next.text || 'la suite')) : ''}`); }
+  $('#arcs-out').textContent = out.join('\n');
+}
+$('#t-plus').onclick = () => { store.set('timeShift', (store.get('timeShift', 0) || 0) + 3 * DAY); renderArcs(); if (V) { S = busy ? S : V; scheduleSpontaneous(); } };
+$('#t-reset').onclick = () => { store.set('timeShift', 0); renderArcs(); };
+$('#acc-settings').addEventListener('click', () => setTimeout(renderArcs, 0));
 $('#sim-go').onclick = () => { if (SIM) { SIM.stop = true; return; } if (!dataOK()) { alert('Il faut d’abord tes deux accords (Mes accords).'); return; } simulate($('#sim-type').value, +$('#sim-n').value); };
 
 // ---------- Charte, confidentialité et profil (textes provisoires, en cours de rédaction)
@@ -696,9 +709,25 @@ function imageUrl(prompt, seed, extra = '') {
 }
 // Visage de référence du perso : un portrait fixe (même adresse = même image), jamais montré.
 // Chaque photo est ensuite fabriquée À PARTIR de ce portrait, pour garder le même visage.
+// Fiche physique fixe, tirée une fois du « seed » du perso : chaque détail est redit à chaque photo.
+function faceSheet(p) {
+  if (!p.sheet) return '';
+  const r = rngFrom((p.seed ^ 0x9e3779b9) >>> 0), side = () => (r() < .5 ? 'left' : 'right');
+  const parts = [];
+  parts.push(pick(r, ['straight thick eyebrows', 'softly arched eyebrows', 'thin high-arched eyebrows', 'bushy natural eyebrows', 'straight thin eyebrows']));
+  parts.push(pick(r, ['almond-shaped eyes', 'round eyes', 'slightly hooded eyes', 'deep-set eyes', 'wide-set eyes']));
+  const n = r() < .25 ? 0 : r() < .6 ? 1 : 2;
+  const spots = ['on the upper cheek just below the eye', 'near the corner of the mouth', 'on the jawline', 'on the lower cheek', 'above the eyebrow', 'on the side of the nose'];
+  for (let i = 0; i < n; i++) parts.push(`one small dark mole on the ${side()} ${spots.splice(Math.floor(r() * spots.length), 1)[0]}`);
+  if (!n) parts.push('no visible moles');
+  parts.push(r() < .3 ? 'light freckles across the nose and cheeks' : 'no freckles');
+  parts.push(pick(r, ['full lips', 'thin lips', 'cupid’s bow lips', 'wide mouth']));
+  parts.push(p.age >= 45 ? 'visible crow’s feet and forehead lines' : p.age >= 35 ? 'faint smile lines at the eyes' : 'smooth skin, no wrinkles');
+  return `IDENTICAL face details in every photo: ${parts.join(', ')}`;
+}
 function refUrl() {
   const p = S.persona, apparent = Math.max(21, p.age);
-  const prompt = `close-up smartphone selfie portrait of an adult ${p.fem ? 'woman' : 'man'}, ${apparent} years old, clearly an adult, ${p.face}, relaxed natural expression, looking at the camera, plain indoor background, soft daylight, realistic skin texture, unedited`;
+  const prompt = `close-up smartphone selfie portrait of an adult ${p.fem ? 'woman' : 'man'}, ${apparent} years old, clearly an adult, ${p.face}${p.sheet ? ', ' + faceSheet(p) : ''}, relaxed natural expression, looking at the camera, plain indoor background, soft daylight, realistic skin texture, unedited`;
   return imageUrl(prompt, p.seed % 1_000_000, '&model=tongyi-mai/z-image-turbo');
 }
 // Une photo : avec clé, à partir du visage de référence (klein) ; sinon, description seule.
@@ -918,6 +947,8 @@ function systemPrompt(first) {
     `Tu écris comme une vraie personne sur son téléphone, PAS comme un texte soigné : ${['quelques abréviations (jsp, tkt, mdr, pk, bcp, ptn, c, t)', 'des abréviations courantes (jsp, tkt, mdr, pk, bcp) et parfois une faute de frappe pas corrigée', 'peu d’abréviations, mais une ponctuation relâchée et de temps en temps une faute de frappe'][p.seed % 3]}. Pas de point à la fin des messages en général, des virgules oubliées, des phrases parfois coupées. Pas de tournures littéraires ni de phrases trop bien construites. Adapte-toi à lui : s’il écrit court, tu écris court ; s’il écrit en langage SMS, tu t’y mets aussi ; s’il est familier ou soutenu, tu suis à peu près son registre ; s’il met des emojis, tu en mets un peu plus. Ne recopie jamais ses messages.`,
     describeEmo(),
     momentLine(p),
+    arcLine(),
+    gossipLine(S, false),
     relationLine(),
     S.memory ? `Ton carnet de souvenirs (ce que tu sais de lui et ce que vous avez vécu ensemble, y compris avant les derniers messages) :\n${S.memory}` : '',
     goldenRules(fem),
@@ -958,6 +989,139 @@ function caractereLine(p) {
   return `${C} ${W}
 Face aux gros mots et aux insultes, réagis selon CE caractère et ce vocabulaire, en regardant qui est visé et votre proximité : s’il jure pour parler de sa journée ou de quelqu’un d’autre, tu réagis au fond, sans lui faire la morale (sauf si ton vocabulaire est très tendre, là tu peux le relever gentiment) ; s’il te charrie pour rire, tu réponds à ta façon (en riant et en surenchérissant si tu es cash, en faisant mine d’être outré${e} si tu es doux${p.fem ? 'ce' : ''})${S.affection < .15 ? ', sachant que vous vous connaissez à peine, donc tu es d’abord surpris' + e : ''} ; s’il t’insulte pour de vrai, tu le prends mal, et tu le montres comme ton caractère le veut (peine et silence si tu es doux${p.fem ? 'ce' : ''}, colère et répartie si tu es sanguin${e}).`;
 }
+// ---------- Histoires de vie qui avancent dans le temps (sport, concert, projet, voyage)
+// Tirées au hasard pour chaque perso, écrites à l'avance avec de vraies dates ; les résultats (matchs, concert…)
+// se décident quand le jour arrive, un peu influencés par ses encouragements. Le perso s'y tient sans se contredire.
+const DAY = 864e5;
+const arcNow = () => Date.now() + (store.get('timeShift', 0) || 0);
+const fdate = (t) => new Date(t).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+const SPORTS = [
+  { k: 'handball', team: true, sc: (r, w) => { const a = 22 + Math.floor(r() * 12), b = a - 1 - Math.floor(r() * 6); return w ? `${a}-${b}` : `${b}-${a}`; } },
+  { k: 'foot', team: true, sc: (r, w) => { const a = 1 + Math.floor(r() * 3), b = Math.floor(r() * a); return w ? `${a}-${b}` : `${b}-${a}`; } },
+  { k: 'basket', team: true, sc: (r, w) => { const a = 60 + Math.floor(r() * 30), b = a - 2 - Math.floor(r() * 12); return w ? `${a}-${b}` : `${b}-${a}`; } },
+  { k: 'volley', team: true, sc: (r, w) => (w ? pick(r, ['3-1', '3-2', '3-0']) : pick(r, ['1-3', '2-3', '0-3'])) },
+  { k: 'tennis', team: false, sc: (r, w) => (w ? pick(r, ['6-4 6-3', '4-6 6-3 7-5', '7-6 6-4']) : pick(r, ['3-6 4-6', '6-4 3-6 5-7', '6-7 4-6'])) },
+];
+function buildArc(c, n = 0, prev = '') {
+  const p = c.persona, r = rngFrom((p.seed ^ 0x2545f491 ^ (n * 0x9e37)) >>> 0), t0 = arcNow(), at = (d) => t0 + (d + r() * .6) * DAY, fem = p.fem;
+  const h = p.hobbies.join(' ');
+  const kind = n ? pick(r, ['sport', 'concert', 'projet', 'voyage'].filter((k) => k !== prev)) : /tennis|course|surf|muscu|danse/.test(h) ? 'sport' : /concert/.test(h) ? 'concert' : /cuisine|pâtisserie/.test(h) ? 'projet' : /randonnée|photo/.test(h) ? 'voyage' : pick(r, ['sport', 'sport', 'concert', 'projet', 'voyage']);
+  const others = CITIES.filter((x) => x !== p.city);
+  if (kind === 'sport') {
+    const sp = /tennis/.test(h) ? SPORTS[4] : pick(r, SPORTS), club = `${pick(r, ['AS', 'US', 'Stade', 'Union', 'Entente'])} ${p.city}`, vs = () => `${pick(r, ['AS', 'US', 'Olympique', 'SC', 'Racing'])} ${others.splice(Math.floor(r() * others.length), 1)[0]}`;
+    const where = sp.team ? `avec ton club, ${club}` : `en tournoi avec ton club, ${club}`;
+    const steps = [{ at: at(0), type: 'info', text: `Tu as repris le ${sp.k} ${where}. Objectif : aller le plus loin possible dans le championnat régional.` }];
+    for (const d of [3, 9, 15]) steps.push({ at: at(d), type: 'match', vs: vs(), sport: sp.k });
+    if (r() < .55) {
+      const inj = pick(r, ['une fracture de la cheville gauche', 'une grosse entorse de la cheville gauche']);
+      steps.push({ at: at(19), type: 'match', vs: vs(), sport: sp.k, injury: inj });
+      steps.push({ at: at(20), type: 'info', text: `Plâtre à la cheville gauche pour trois semaines. Tu tournes en rond chez toi et tu regardes les matchs de ton équipe depuis le banc.`, body: 'white plaster cast on the left ankle, sitting with the leg up' });
+      steps.push({ at: at(33), type: 'info', text: `On t’a enlevé le plâtre : tu marches avec des béquilles et une attelle, ça fait bizarre.`, body: 'walking with crutches, black ankle brace on the left ankle' });
+      steps.push({ at: at(41), type: 'info', text: `Rééducation chez le kiné trois fois par semaine. Ça tire, mais tu progresses.`, body: 'black ankle brace on the left ankle' });
+      steps.push({ at: at(55), type: 'match', vs: vs(), sport: sp.k, comeback: true });
+      steps.push({ at: at(62), type: 'match', vs: vs(), sport: sp.k, final: true });
+    } else {
+      for (const d of [21, 27]) steps.push({ at: at(d), type: 'match', vs: vs(), sport: sp.k });
+      steps.push({ at: at(33), type: 'match', vs: vs(), sport: sp.k, final: true });
+    }
+    return { kind, title: `Saison de ${sp.k}`, sport: sp.k, steps, start: t0 };
+  }
+  if (kind === 'concert') {
+    const inst = pick(r, ['la guitare', 'la basse', 'le chant', 'le clavier']), band = pick(r, ['Les Insomniaques', 'Poids Plume', 'Néon Blues', 'Les Voisins du Dessus']), bar = pick(r, ['Le Petit Bain', 'La Cave à Jazz', 'Le Bar du Coin', 'La Grange']), d1 = at(14);
+    return { kind, title: `Concert avec ton groupe, ${band}`, start: t0, steps: [
+      { at: at(0), type: 'info', text: `Tu joues ${inst} dans un groupe, ${band}. Vous préparez un concert le ${fdate(d1)} au ${bar}, à ${p.city}.` },
+      { at: at(4), type: 'info', text: `Grosse galère : le batteur a lâché le groupe à dix jours du concert. Vous cherchez quelqu’un en urgence.` },
+      { at: at(8), type: 'info', text: `Vous avez trouvé un batteur, Sam. Les répètes reprennent, c’est encore un peu bancal.` },
+      { at: d1 - .5 * DAY, type: 'info', text: `C’est la veille du concert, tu as un trac pas possible.` },
+      { at: d1, type: 'event', ev: 'concert', place: bar, body: `on stage at a small bar concert, playing ${inst === 'le chant' ? 'into a microphone' : 'an instrument'}` },
+      { at: at(19), type: 'info', text: `La vidéo du concert tourne un peu, et un bar de ${others[0]} vous propose une date.` },
+      { at: at(36), type: 'event', ev: 'concert', place: `un bar de ${others[0]}` },
+    ] };
+  }
+  if (kind === 'projet') {
+    const what = pick(r, ['petit café', 'food truck', 'atelier de pâtisserie']), d1 = at(28);
+    return { kind, title: `Ouverture de ton ${what}`, start: t0, steps: [
+      { at: at(0), type: 'info', text: `Tu montes un projet qui te tient à cœur : ouvrir ton ${what} à ${p.city}. Tu as déposé ton dossier à la banque.` },
+      { at: at(5), type: 'event', ev: 'banque' },
+      { at: at(12), type: 'info', text: `Les travaux ont commencé, et évidemment ils prennent du retard.` },
+      { at: at(22), type: 'info', text: `Date d’ouverture fixée : ${fdate(d1)}. Tu bosses jusqu’à pas d’heure.`, body: 'wearing a work apron, paint stains' },
+      { at: d1, type: 'event', ev: 'ouverture', what, body: 'wearing a work apron behind a counter' },
+      { at: at(35), type: 'info', text: `Un client a laissé une critique vache en ligne, ça t’a miné une soirée entière.` },
+      { at: at(45), type: 'info', text: `Premier vrai bon week-end : la salle pleine samedi midi, tu es lessivé${fem ? 'e' : ''} mais ${fem ? 'fière' : 'fier'}.` },
+    ] };
+  }
+  const dest = pick(r, [['au Portugal', ['Lisbonne', 'Sintra', 'Porto'], ['in Lisbon, colorful old tram', 'in Sintra, palace gardens', 'in Porto, by the river at sunset']], ['en Italie', ['Rome', 'Florence', 'Naples'], ['in Rome, old street', 'in Florence, view of the cathedral', 'in Naples, harbor']], ['en Écosse', ['Édimbourg', 'Glencoe', 'Skye'], ['in Edinburgh, stone street', 'in the Scottish highlands, misty valley', 'on the Isle of Skye, cliffs and wind']]]);
+  const d1 = at(10), d2 = d1 + 10 * DAY;
+  return { kind, title: `Voyage ${dest[0]}`, start: t0, steps: [
+    { at: at(0), type: 'info', text: `Tu prépares un voyage ${dest[0]} du ${fdate(d1)} au ${fdate(d2)} : ${dest[1].join(', ')}.` },
+    { at: d1 - DAY, type: 'info', text: `Valise faite (trop pleine), réveil à 5 h demain.` },
+    { at: d1, type: 'info', text: `Tu es arrivé${fem ? 'e' : ''} à ${dest[1][0]}.`, body: dest[2][0] },
+    { at: d1 + 3 * DAY, type: 'info', text: `Tu es à ${dest[1][1]}.`, body: dest[2][1] },
+    { at: d1 + 5 * DAY, type: 'event', ev: 'galere' },
+    { at: d1 + 7 * DAY, type: 'info', text: `Dernière étape : ${dest[1][2]}.`, body: dest[2][2] },
+    { at: d2, type: 'info', text: `Retour à ${p.city}, la tête encore là-bas.` },
+    { at: d2 + 2 * DAY, type: 'info', text: `Tu tries tes photos de voyage, un peu de nostalgie.` },
+  ] };
+}
+const CHEER = /bonne chance|courage|tu vas (les )?(gagner|déchirer|tout casser)|t.es (la|le) meilleur|force à toi|je crois en toi|merde pour|vas-y|fonce|tu gères|je croise les doigts|tu vas assurer|go\b/i;
+function arcUpdate(c) {
+  if (!c.persona || c.fromMax === false) return null;
+  if (!c.arc) { c.arc = buildArc(c); save(); }
+  const now = arcNow(); let changed = false;
+  for (const st of c.arc.steps) {
+    if (st.at > now || st.done) continue;
+    const r = rngFrom(((c.persona.seed ^ Math.floor(st.at / 1000)) >>> 0)), fem = c.persona.fem, e = fem ? 'e' : '';
+    const cheered = c.messages.some((m) => m.who === 'me' && m.at > st.at - 2 * DAY && m.at <= st.at && CHEER.test(m.text || ''));
+    if (st.type === 'match') {
+      const sp = SPORTS.find((x) => x.k === st.sport) || SPORTS[0];
+      const win = st.injury ? r() < .4 : r() < .5 + (cheered ? .15 : 0) + (st.comeback ? -.05 : 0);
+      const score = sp.sc(r, win);
+      st.text = `${st.final ? 'FINALE du championnat régional' : st.comeback ? 'Match de reprise après ta blessure' : 'Match'} contre ${st.vs} : ${win ? 'gagné' : 'perdu'} ${score}.${st.injury ? ` Et pendant ce match tu t’es fait ${st.injury}.` : ''}${cheered ? ` Il t’avait encouragé${e} juste avant, ça t’a porté${e}.` : ''}`;
+      st.win = win;
+    } else if (st.ev === 'concert') {
+      const ok = r() < .6 + (cheered ? .15 : 0);
+      st.text = `Concert au ${st.place} : ${ok ? 'salle pleine, un super moment' : 'pas mal de monde mais tu as raté le début d’une chanson, frustrant'}.${cheered ? ' Ses encouragements t’ont aidé' + e + ' à gérer le trac.' : ''}`;
+    } else if (st.ev === 'banque') {
+      st.text = r() < .55 ? 'La banque a accepté ton prêt ! Le projet est lancé.' : 'La banque a refusé ton prêt. Tu as finalement trouvé l’argent avec un prêt familial et tes économies, mais ça t’a fait peur.';
+    } else if (st.ev === 'ouverture') {
+      st.text = `Ouverture de ton ${st.what} : ${r() < .6 + (cheered ? .1 : 0) ? 'du monde toute la journée, tu n’en reviens pas' : 'une journée calme, quelques clients, tu doutes un peu'}.`;
+    } else if (st.ev === 'galere') {
+      st.text = `Galère de voyage : ${pick(r, ['ta valise a été perdue pendant deux jours', 'tu as raté ton train et dormi dans une gare', 'gros coup de soleil, tu ressembles à une écrevisse'])}.`;
+    }
+    st.done = true; changed = true;
+  }
+  // Histoire terminée depuis quelques jours : une nouvelle commence (et l'ancienne reste dans ses souvenirs).
+  const lastStep = c.arc.steps.at(-1);
+  if (lastStep.done && now - lastStep.at > 6 * DAY) {
+    c.pastArcs = [...(c.pastArcs || []), { title: c.arc.title, end: lastStep.text, at: lastStep.at }].slice(-5);
+    c.arc = buildArc(c, (c.arcN = (c.arcN || 0) + 1), c.arc.kind); c.arc.start = lastStep.at + 6 * DAY;
+    save(); return arcUpdate(c);
+  }
+  if (changed) save();
+  const past = c.arc.steps.filter((x) => x.done), next = c.arc.steps.find((x) => !x.done);
+  // État physique visible sur les photos : celui de la dernière étape qui en décrit un (plâtre, béquilles…),
+  // tant qu'aucune étape plus récente ne l'a remplacé ; une étape sans « body » après une blessure = guéri.
+  const last = past.at(-1), body = last?.body || '';
+  return { past, next, body, last };
+}
+// Les persos se connaissent entre eux (amis d'amis via Max) : ils savent des choses sur la VIE des autres
+// (leurs histoires), jamais sur ce que l'utilisateur a confié à l'un d'eux.
+function gossipLine(self, forMax) {
+  const others = CONTACTS.filter((c) => c !== self && c.persona).map((c) => { const st = arcUpdate(c); return st && st.past.length ? { c, st } : null; }).filter(Boolean).slice(-4);
+  if (!others.length) return '';
+  const facts = others.map(({ c, st }) => `- ${c.persona.firstName} (${c.persona.age} ans, ${c.persona.city}) : ${st.past.slice(-2).map((x) => `${fdate(x.at)}, ${x.text}`).join(' / ')}`).join('\n');
+  return forMax
+    ? `Les potins : tu connais bien les gens dont tu lui as donné le numéro, et tu suis leur vie. Voici ce qui leur arrive en vrai (écrit comme ils le vivent, « tu » = eux) :\n${facts}\nDe temps en temps, quand ça vient naturellement, tu peux lui balancer un petit potin sur l'un d'eux, comme un pote qui papote (tu peux enjoliver le ton, jamais les faits : résultats, dates et événements restent exacts, pour que la personne concernée raconte la même chose). Tu ne sais RIEN de ce qu'il leur dit ni de ce qu'ils lui disent.`
+    : `Les gens que tu connais un peu (des amis d'amis, par Max) : voici ce qui leur arrive en vrai (écrit comme ils le vivent, « tu » = eux) :\n${facts}\nTu ne sais pas s'il leur parle ni ce qu'ils se disent. Si leur nom vient dans la conversation, tu peux en parler avec ces faits-là (sans inventer d'autres événements), et réagir si on te rapporte un potin sur toi : tu confirmes ce qui est vrai dans ta vie, tu corriges ce qui est déformé.`;
+}
+function arcBody() { const st = S && arcUpdate(S); return st?.body || ''; }
+function arcLine() {
+  const st = arcUpdate(S); if (!st || !st.past.length) return '';
+  const lines = st.past.slice(-6).map((x) => `- ${fdate(x.at)} : ${x.text}`).join('\n');
+  const before = (S.pastArcs || []).map((a) => `${a.title} (fini le ${fdate(a.at)} : ${a.end})`).join(' ; ');
+  return `Nous sommes le ${fdate(arcNow())}.${before ? ` Avant, tu as vécu : ${before}.` : ''}\nTA VIE EN CE MOMENT (${S.arc.title}). C’est ta vraie vie, elle avance jour après jour : ne te contredis jamais, n’invente pas d’autres résultats ni d’autres dates.\n${lines}${st.next ? `\nÀ venir : ${st.next.type === 'match' ? `match contre ${st.next.vs}` : st.next.text || 'la suite'}, ${fdate(st.next.at)}.` : ''}\nTu n’en parles pas à chaque message : quand ça vient naturellement, quand il te demande des nouvelles, ou quand il vient de se passer quelque chose. Tu peux lui demander de t’encourager avant un moment important. Tes photos montrent ton état du moment.`;
+}
+
 // Ce qu'elle fait vraisemblablement à cette heure-ci, pour que ses récits collent à l'heure réelle.
 function momentLine(p) {
   const d = new Date(), h = d.getHours(), day = d.toLocaleDateString('fr-FR', { weekday: 'long' }), we = [0, 6].includes(d.getDay());
@@ -986,7 +1150,8 @@ function photoPrompt(scene, withRef = false, flaw = 'none') {
   const who = withRef
     ? `the same ${p.fem ? 'woman' : 'man'} as in the reference photo, same face and same hair, ${apparent} years old, clearly an adult`
     : `an adult ${p.fem ? 'woman' : 'man'}, ${apparent} years old, clearly an adult, ${p.face}`;
-  return `amateur smartphone photo of ${who}, ${scene}, ${light}, fully clothed, ${kind}, ${flaws.join(', ') || 'natural light'}, unedited, no filter, realistic skin texture, candid, not a professional photo`;
+  const sheet = faceSheet(p), body = arcBody(p);
+  return `amateur smartphone photo of ${who}${sheet ? ', ' + sheet : ''}${body ? ', ' + body : ''}, ${scene}, ${light}, fully clothed, ${kind}, ${flaws.join(', ') || 'natural light'}, unedited, no filter, realistic skin texture, candid, not a professional photo`;
 }
 
 // ---------- Réponses avec un rythme humain
@@ -1097,6 +1262,8 @@ function scheduleSpontaneous() {
   if (unanswered >= 3) return; // elle ne relance pas en boucle
   decayEmo();
   if (sulking()) { spontTimer = setTimeout(scheduleSpontaneous, 10 * 60_000); return; } // elle boude : elle n'écrit pas en premier
+  const ast = arcUpdate(S), fresh = ast?.past.find((x) => !x.told && arcNow() - x.at < 2 * DAY);
+  if (fresh) { const c = S; spontTimer = setTimeout(() => { fresh.told = true; save(); reply({ contact: c, spontaneous: `il vient de se passer ça dans ta vie et tu as envie de lui raconter : ${fresh.text}` }); }, rnd(2, 8) * 60_000); return; }
   spontTimer = setTimeout(() => reply({ spontaneous: pick(Math.random, ['tu penses à lui', 'tu t’ennuies un peu', 'il t’est arrivé un truc que tu as envie de raconter', 'tu veux prendre de ses nouvelles']) }), rnd(4, 12) * 60_000 * (1 - .5 * emoState().e.manque));
 }
 
@@ -1254,6 +1421,7 @@ function maxSystem() {
     `Ce que tu sais de lui : ${M.notes || 'pas grand-chose encore.'}`,
     goldenRules(false),
     given.length ? `Les numéros que tu lui as déjà donnés (des gens que tu connais vraiment) :\n${given.join('\n')}\nTu ne sais pas comment ça se passe avec eux, sauf s'il te l'a raconté.` : `Tu ne lui as encore donné aucun numéro.`,
+    gossipLine(null, true),
     `S'il veut rencontrer quelqu'un (pour la première fois, ou quelqu'un d'autre), tu lui demandes en texte libre, une ou deux choses à la fois, ce qu'il cherche : une femme ou un homme, la couleur de cheveux, la peau, la taille, et un âge (un nombre). Tu relances naturellement s'il manque une info. Infos déjà connues pour la recherche en cours : ${cur || 'aucune'}.`,
     `Quand les 5 infos sont connues, tu dis juste que ça te fait penser à quelqu'un (l'appli enverra ensuite toute seule la fiche contact du personnage). Que des adultes : s'il parle de quelqu'un de moins de 18 ans, tu refuses net.`,
     `Réponds UNIQUEMENT avec un objet JSON : {"messages":["sms 1","sms 2"],"new_search":true si là il demande un nouveau numéro / quelqu'un d'autre (les critères repartent de zéro) sinon false,"crit":{"gender":"femme|homme|null","hair":"brun|noir|chatain|blond|roux|null","skin":"pale|blanche|mate|bronzee|noire|null","height":"petit|moyen|grand|null","age":nombre ou null} pour la recherche en cours (reprends ce qui est déjà connu),"notes":"tout ce que tu sais de lui, mis à jour avec ce qu'il vient de dire (prénom, boulot, goûts, humeur, ce qu'il t'a raconté des rencontres), 800 caractères max"}`,

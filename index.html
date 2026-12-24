@@ -93,8 +93,21 @@ button{font:inherit;color:inherit;cursor:pointer}
 .seg button[aria-pressed=true]{color:var(--ink);font-weight:600;text-decoration:underline 2px;text-underline-offset:6px}
 .note{font-size:13px;color:var(--muted);line-height:1.5;margin-top:16px}
 /* Accueil : l'immeuble la nuit */
-#ai-notice:not([hidden]){display:flex}
-#s-accueil #ai-notice p{font-size:15px;color:#3A4150;filter:none;opacity:1;animation:none;transform:none;text-shadow:none}
+#consent,#doc{position:fixed;inset:0;z-index:50;background:var(--bg);color:var(--ink);overflow:auto;padding:calc(28px + env(safe-area-inset-top)) 22px calc(24px + env(safe-area-inset-bottom))}
+#consent[hidden],#doc[hidden]{display:none}
+#consent h1{font-size:26px;margin:0 0 6px}
+#consent .pt{display:flex;gap:12px;margin:16px 0;font-size:15px;line-height:1.45}
+#consent .pt b{display:block;margin-bottom:2px}
+#consent .pt i{font-style:normal;font-size:20px;line-height:1.2;flex:none;width:26px}
+#consent label.ck{display:flex;gap:12px;align-items:flex-start;font-size:15px;line-height:1.4;padding:10px 0;border-top:1px solid var(--line)}
+#consent label.ck input{width:22px;height:22px;flex:none;margin:0;accent-color:var(--ink)}
+.lnk{background:none;border:0;padding:0;color:var(--ink);text-decoration:underline;font:inherit}
+.draft{display:inline-block;font-size:11px;letter-spacing:.06em;background:#FFE7A3;color:#5A4300;border-radius:6px;padding:3px 7px;margin-bottom:10px}
+#doc h2{font-size:17px;margin:20px 0 6px}
+#doc p{font-size:15px;line-height:1.5;margin:0 0 8px;color:var(--ink)}
+.field{display:block;margin-top:12px}
+.field span{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}
+.field input{width:100%;height:44px;border-radius:12px;border:1px solid var(--border);background:var(--surface);color:var(--ink);padding:0 14px;font-size:16px}
 #s-accueil{padding:0;background:#222A3A;color:#F1EDE4;position:relative;overflow:hidden}
 #city{position:absolute;inset:0;width:100%;height:100%;transform-origin:50% 55%;transition:transform 1.6s cubic-bezier(.6,0,.3,1)}
 #s-accueil::after{content:'';position:absolute;inset:auto 0 0 0;height:62%;background:linear-gradient(to bottom,#11151f00,#11151fcc 38%,#11151ff2);pointer-events:none;transition:opacity .5s}
@@ -161,14 +174,6 @@ button{font:inherit;color:inherit;cursor:pointer}
     <button id="go-max">Écrire à Max</button>
     <button id="go-convs" hidden>Messages</button>
   </div>
-  <div id="ai-notice" hidden style="position:absolute;inset:0;z-index:20;background:rgba(8,10,16,.72);align-items:center;justify-content:center;padding:24px">
-    <div style="background:#fff;color:#121821;border-radius:20px;padding:22px 20px;max-width:340px;font-size:15px;line-height:1.45">
-      <div style="font-size:17px;font-weight:600;margin-bottom:8px">Avant de commencer</div>
-      <p style="margin:0 0 10px">Max et les personnes qu’il te présente sont des personnages fictifs, joués par une intelligence artificielle. Ce ne sont pas de vraies personnes.</p>
-      <p style="margin:0 0 16px">Ils ont leur caractère, leur vie et leurs humeurs, et ils ne te le rappelleront pas à chaque message. Si un jour tu veux vraiment savoir, demande-leur : ils te diront la vérité.</p>
-      <button id="ai-ok" style="height:48px;border-radius:24px;border:0;background:#E3B26E;color:#121821;font-size:16px;font-weight:600;width:100%">J’ai compris</button>
-    </div>
-  </div>
 </section>
 
 <section class="screen" id="s-max" aria-label="Discussion avec Max" style="padding:0">
@@ -218,6 +223,12 @@ button{font:inherit;color:inherit;cursor:pointer}
 <section class="screen" id="s-settings" aria-label="Réglages">
   <div class="top"><button class="iconbtn plain" data-back aria-label="Retour"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button></div>
   <h1 style="margin-top:8px;margin-bottom:22px">Réglages</h1>
+  <div style="font-size:15px;font-weight:600">Mon profil</div>
+  <label class="field"><span>Prénom</span><input id="pf-name" autocomplete="given-name" placeholder="Ton prénom"></label>
+  <label class="field"><span>Date de naissance</span><input id="pf-birth" type="date"></label>
+  <label class="field"><span>Ville</span><input id="pf-city" autocomplete="address-level2" placeholder="Ta ville"></label>
+  <p class="note" id="pf-note" style="margin-top:8px">Pour ton compte uniquement. Les personnes avec qui tu parles ne voient pas ces infos : elles apprennent à te connaître en discutant.</p>
+  <div style="height:18px"></div>
   <div class="row"><span>Thème</span><div class="seg" id="theme-seg"><button data-t="light">Clair</button><button data-t="dark">Sombre</button><button data-t="auto">Auto</button></div></div>
   <div class="row"><span>Mode</span><span class="mono" style="font-size:12px">SOFT · DÉMO</span></div>
   <div style="margin-top:22px"><label for="orkey" style="font-size:15px;font-weight:600">Clé OpenRouter (conseillé)</label>
@@ -228,10 +239,31 @@ button{font:inherit;color:inherit;cursor:pointer}
   <input id="key" type="password" autocomplete="off" placeholder="sk_…" style="width:100%;height:44px;border-radius:12px;border:1px solid var(--border);background:var(--surface);color:var(--ink);padding:0 14px;font-size:16px;margin-top:8px">
   <button class="cta" id="test" style="margin-top:10px;background:transparent;color:var(--ink);border:1px solid var(--border)">Tester la connexion</button>
   <p class="note" id="test-out" aria-live="polite"></p></div>
+  <div style="margin-top:22px">
+  <button class="row lnk" data-doc="charte" style="width:100%;text-decoration:none;text-align:left">Charte d’utilisation<span aria-hidden="true">›</span></button>
+  <button class="row lnk" data-doc="privacy" style="width:100%;text-decoration:none;text-align:left">Politique de confidentialité<span aria-hidden="true">›</span></button>
+  </div>
   <button class="cta" id="restart" style="margin-top:28px">Tout recommencer (retour chez Max)</button>
   <p class="note">Démo : les réponses viennent d’OpenRouter (modèles gratuits) si tu as mis une clé, sinon de Pollinations (une réponse toutes les 30 secondes environ). Les photos viennent de Pollinations, avec un petit logo. La conversation reste dans ce navigateur. Personnages fictifs et adultes uniquement.</p>
+  <button class="lnk" id="del-account" style="display:block;margin:34px auto 8px;font-size:13px;color:#C0392B">Supprimer mon compte et toutes mes données</button>
 </section>
 
+<div id="consent" hidden role="dialog" aria-label="Bienvenue">
+  <span class="draft">TEXTES PROVISOIRES · EN COURS DE RÉDACTION</span>
+  <h1>Bienvenue</h1>
+  <p class="note" style="margin-top:0">Avant de commencer, trois choses importantes.</p>
+  <div class="pt"><i>🤖</i><div><b>Tu parles avec une intelligence artificielle</b>Max et les personnes qu’il te présente sont des personnages fictifs, joués par une IA. Ce ne sont pas de vraies personnes. Ils ne te le rappelleront pas à chaque message, mais si tu veux vraiment savoir, demande-leur : ils te diront la vérité.</div></div>
+  <div class="pt"><i>🧭</i><div><b>Tu restes responsable de tes choix</b>Ce que disent les personnages n’est ni un avis médical, ni juridique, ni financier, ni un conseil professionnel. Tu es seul responsable de tes décisions et de tes actes, dans l’appli comme en dehors. Si tu vas mal, appelle le 3114 (gratuit, 24h/24) ou le 15 en cas d’urgence.</div></div>
+  <div class="pt"><i>🔒</i><div><b>Tes données</b>Tes conversations servent à faire fonctionner l’appli et la mémoire des personnages. Elles ne sont ni vendues ni utilisées pour de la publicité. Tu peux tout supprimer à tout moment depuis les réglages.</div></div>
+  <label class="ck"><input type="checkbox" id="ck-age"><span>J’ai 18 ans ou plus.</span></label>
+  <label class="ck"><input type="checkbox" id="ck-charte"><span>J’ai lu et j’accepte la <button type="button" class="lnk" data-doc="charte">charte d’utilisation</button>.</span></label>
+  <label class="ck"><input type="checkbox" id="ck-privacy"><span>J’ai lu et j’accepte la <button type="button" class="lnk" data-doc="privacy">politique de confidentialité</button>.</span></label>
+  <button class="cta" id="consent-ok" disabled style="margin-top:16px">Continuer</button>
+</div>
+<div id="doc" hidden role="dialog" aria-label="Document">
+  <div class="top"><button class="iconbtn plain" id="doc-close" aria-label="Retour"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button></div>
+  <div id="doc-body"></div>
+</div>
 <div class="sheet" id="sheet" hidden><div class="sheet-in" role="dialog" aria-label="Actions"><div class="reacts" id="sheet-reacts"></div><div id="sheet-acts"></div><button class="act cancel" id="sheet-cancel">Annuler</button></div></div>
 <div class="viewer" id="viewer" role="dialog" aria-label="Photo"><div class="fx" id="viewer-media"></div><button class="iconbtn" id="viewer-close" aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button><div class="vbar"><button class="txtbtn" id="v-save">Enregistrer</button><button class="txtbtn danger" id="v-del">Supprimer</button></div></div>
 </div>
@@ -326,6 +358,46 @@ function newContact(crit) {
   CONTACTS.push(c); save(); return c;
 }
 function openContact(c) { V = c; c.unread = 0; save(); history = []; setReply('chat', null); show('chat', false); renderChat(); }
+// ---------- Charte, confidentialité et profil (textes provisoires, en cours de rédaction)
+const DOCS = {
+  charte: ['Charte d’utilisation', [
+    ['Ce que propose l’appli', 'Des conversations avec des personnages fictifs joués par une intelligence artificielle. Aucun personnage n’est une vraie personne, aucun numéro n’est réel.'],
+    ['Réservé aux adultes', 'L’appli est réservée aux personnes de 18 ans ou plus. Tout contenu impliquant une personne mineure est interdit.'],
+    ['Ta responsabilité', 'Les réponses des personnages peuvent être fausses, imprécises ou inadaptées. Elles ne constituent jamais un avis médical, psychologique, juridique ou financier. Tu restes seul responsable de tes choix, de tes décisions et de tes actes, dans l’appli comme en dehors.'],
+    ['Respect', 'Les personnages ont leur caractère : des insultes répétées peuvent les amener à couper la conversation, voire à te bloquer.'],
+    ['Si tu vas mal', 'L’appli ne remplace pas une aide humaine. En cas de détresse : 3114 (prévention du suicide, gratuit, 24h/24), 15 ou 112 en cas d’urgence.'],
+  ]],
+  privacy: ['Politique de confidentialité', [
+    ['Ce que nous collectons', 'Ton profil (prénom, date de naissance, ville si tu les renseignes), tes messages et les photos échangées.'],
+    ['Pourquoi', 'Pour faire fonctionner les conversations et la mémoire de chaque personnage. Jamais pour de la publicité, et rien n’est vendu.'],
+    ['Où', 'Dans cette démo, tout reste dans ton navigateur. Les messages sont envoyés au service d’IA uniquement pour générer les réponses.'],
+    ['Tes droits', 'Tu peux consulter, corriger ou supprimer tes données à tout moment. « Supprimer mon compte », en bas des réglages, efface tout.'],
+  ]],
+};
+const CONSENT_V = 1;
+function openDoc(k) {
+  const [title, parts] = DOCS[k];
+  $('#doc-body').innerHTML = `<span class="draft">TEXTE PROVISOIRE · EN COURS DE RÉDACTION</span><h1 style="font-size:26px;margin:0 0 8px">${esc(title)}</h1>` + parts.map(([h, t]) => `<h2>${esc(h)}</h2><p>${esc(t)}</p>`).join('');
+  $('#doc').hidden = false; $('#doc').scrollTop = 0;
+}
+document.querySelectorAll('[data-doc]').forEach((b) => b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); openDoc(b.dataset.doc); });
+$('#doc-close').onclick = () => { $('#doc').hidden = true; };
+const cks = ['#ck-age', '#ck-charte', '#ck-privacy'];
+cks.forEach((c) => $(c).onchange = () => { $('#consent-ok').disabled = !cks.every((x) => $(x).checked); });
+$('#consent-ok').onclick = () => { store.set('consent', { v: CONSENT_V, at: Date.now() }); $('#consent').hidden = true; };
+if ((store.get('consent', null)?.v || 0) < CONSENT_V) $('#consent').hidden = false;
+const PF = store.get('profile', {});
+[['#pf-name', 'name'], ['#pf-birth', 'birth'], ['#pf-city', 'city']].forEach(([sel, k]) => { $(sel).value = PF[k] || ''; $(sel).onchange = () => { PF[k] = $(sel).value.trim(); store.set('profile', PF); checkBirth(); }; });
+function checkBirth() {
+  const b = PF.birth && new Date(PF.birth); if (!b || isNaN(b)) return;
+  const age = (Date.now() - b) / (365.25 * 864e5);
+  $('#pf-note').textContent = age < 18 ? 'L’appli est réservée aux personnes de 18 ans ou plus.' : 'Pour ton compte uniquement. Les personnes avec qui tu parles ne voient pas ces infos : elles apprennent à te connaître en discutant.';
+}
+checkBirth();
+$('#del-account').onclick = () => {
+  if (!confirm('Supprimer ton compte et toutes tes données ? Tes conversations, photos et ton profil seront effacés définitivement.')) return;
+  clearTimeout(spontTimer); try { localStorage.clear(); } catch {} location.reload();
+};
 $('#restart').onclick = () => { clearTimeout(spontTimer); CONTACTS = []; S = V = null; save(); M = newMax(); saveMax(); history = []; renderAccueil(); show('s-accueil', false); };
 $('#open-settings').onclick = () => show('s-settings');
 $('#acc-settings').onclick = () => show('s-settings');
@@ -943,10 +1015,8 @@ function renderAccueil() {
   const unread = CONTACTS.reduce((t, c) => t + (c.unread || 0), 0);
   $('#go-convs').hidden = !n; $('#go-convs').textContent = unread ? `Messages (${unread} non lu${unread > 1 ? 's' : ''})` : 'Messages';
 }
-$('#ai-ok').onclick = () => { store.set('aiNotice', true); $('#ai-notice').hidden = true; $('#go-max').click(); };
 $('#go-convs').onclick = () => { history = []; renderConvs(); show('s-convs', false); };
 $('#go-max').onclick = async () => {
-  if (!store.get('aiNotice', false)) { $('#ai-notice').hidden = false; return; }
   $('#s-accueil').classList.add('zoom');
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) { $('#city').style.transform = 'scale(14)'; await sleep(1500); }
   show('s-max', false); renderMax(); $('#minput').focus();

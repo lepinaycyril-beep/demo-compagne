@@ -95,7 +95,16 @@ button{font:inherit;color:inherit;cursor:pointer}
 /* Accueil : l'immeuble la nuit */
 #consent,#doc{position:fixed;inset:0;z-index:50;background:var(--bg);color:var(--ink);overflow:auto;padding:calc(28px + env(safe-area-inset-top)) 22px calc(24px + env(safe-area-inset-bottom))}
 #consent[hidden],#doc[hidden]{display:none}
-#consent h1{font-size:26px;margin:0 0 6px}
+#consent h1{font-size:26px;line-height:1.2;margin:8px 0 14px}
+#consent .step{display:flex;flex-direction:column;min-height:calc(100% - 40px)}
+#consent .step[hidden]{display:none}
+#consent .lead{font-size:16px;line-height:1.5;margin:0 0 14px}
+#consent .step .cta{margin-top:auto}
+.ck2{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line);height:auto}
+#doc .muted{color:var(--muted);font-size:13px}
+#doc ul{padding-left:20px;margin:0 0 8px}
+#doc li{font-size:15px;line-height:1.5;margin-bottom:4px}
+#doc a{color:var(--ink)}
 #consent .pt{display:flex;gap:12px;margin:16px 0;font-size:15px;line-height:1.45}
 #consent .pt b{display:block;margin-bottom:2px}
 #consent .pt i{font-style:normal;font-size:20px;line-height:1.2;flex:none;width:26px}
@@ -108,6 +117,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .field{display:block;margin-top:12px}
 .field span{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}
 .field input{width:100%;height:44px;border-radius:12px;border:1px solid var(--border);background:var(--surface);color:var(--ink);padding:0 14px;font-size:16px}
+#s-accueil #ai-hint{margin:10px 0 0;text-align:center;font-size:11px;letter-spacing:.02em;color:#8A90A0;text-shadow:none}
 #s-accueil{padding:0;background:#222A3A;color:#F1EDE4;position:relative;overflow:hidden}
 #city{position:absolute;inset:0;width:100%;height:100%;transform-origin:50% 55%;transition:transform 1.6s cubic-bezier(.6,0,.3,1)}
 #s-accueil::after{content:'';position:absolute;inset:auto 0 0 0;height:62%;background:linear-gradient(to bottom,#11151f00,#11151fcc 38%,#11151ff2);pointer-events:none;transition:opacity .5s}
@@ -173,6 +183,7 @@ button{font:inherit;color:inherit;cursor:pointer}
     </div>
     <button id="go-max">Écrire à Max</button>
     <button id="go-convs" hidden>Messages</button>
+    <p id="ai-hint">Personnages fictifs joués par une IA</p>
   </div>
 </section>
 
@@ -228,6 +239,10 @@ button{font:inherit;color:inherit;cursor:pointer}
   <label class="field"><span>Date de naissance</span><input id="pf-birth" type="date"></label>
   <label class="field"><span>Ville</span><input id="pf-city" autocomplete="address-level2" placeholder="Ta ville"></label>
   <p class="note" id="pf-note" style="margin-top:8px">Pour ton compte uniquement. Les personnes avec qui tu parles ne voient pas ces infos : elles apprennent à te connaître en discutant.</p>
+  <div style="font-size:15px;font-weight:600;margin-top:18px">Mes accords</div>
+  <label class="ck2"><span style="font-size:14px;line-height:1.4">Enregistrer et utiliser mes conversations, y compris ce que j’y confie d’intime</span><input type="checkbox" id="acc-intime" style="width:22px;height:22px;flex:none;accent-color:var(--ink)"></label>
+  <label class="ck2"><span style="font-size:14px;line-height:1.4">Transmettre mes messages et mes photos à [nom du prestataire] pour créer les réponses</span><input type="checkbox" id="acc-presta" style="width:22px;height:22px;flex:none;accent-color:var(--ink)"></label>
+  <p class="note" style="margin-top:6px" id="acc-note">Sans ces deux accords, les personnages ne peuvent pas te répondre.</p>
   <div style="height:18px"></div>
   <div class="row"><span>Thème</span><div class="seg" id="theme-seg"><button data-t="light">Clair</button><button data-t="dark">Sombre</button><button data-t="auto">Auto</button></div></div>
   <div class="row"><span>Mode</span><span class="mono" style="font-size:12px">SOFT · DÉMO</span></div>
@@ -241,6 +256,7 @@ button{font:inherit;color:inherit;cursor:pointer}
   <p class="note" id="test-out" aria-live="polite"></p></div>
   <div style="margin-top:22px">
   <button class="row lnk" data-doc="charte" style="width:100%;text-decoration:none;text-align:left">Charte d’utilisation<span aria-hidden="true">›</span></button>
+  <button class="row lnk" data-doc="conditions" style="width:100%;text-decoration:none;text-align:left">Conditions d’utilisation<span aria-hidden="true">›</span></button>
   <button class="row lnk" data-doc="privacy" style="width:100%;text-decoration:none;text-align:left">Politique de confidentialité<span aria-hidden="true">›</span></button>
   </div>
   <button class="cta" id="restart" style="margin-top:28px">Tout recommencer (retour chez Max)</button>
@@ -248,22 +264,80 @@ button{font:inherit;color:inherit;cursor:pointer}
   <button class="lnk" id="del-account" style="display:block;margin:34px auto 8px;font-size:13px;color:#C0392B">Supprimer mon compte et toutes mes données</button>
 </section>
 
-<div id="consent" hidden role="dialog" aria-label="Bienvenue">
-  <span class="draft">TEXTES PROVISOIRES · EN COURS DE RÉDACTION</span>
-  <h1>Bienvenue</h1>
-  <p class="note" style="margin-top:0">Avant de commencer, trois choses importantes.</p>
-  <div class="pt"><i>🤖</i><div><b>Tu parles avec une intelligence artificielle</b>Max et les personnes qu’il te présente sont des personnages fictifs, joués par une IA. Ce ne sont pas de vraies personnes. Ils ne te le rappelleront pas à chaque message, mais si tu veux vraiment savoir, demande-leur : ils te diront la vérité.</div></div>
-  <div class="pt"><i>🧭</i><div><b>Tu restes responsable de tes choix</b>Ce que disent les personnages n’est ni un avis médical, ni juridique, ni financier, ni un conseil professionnel. Tu es seul responsable de tes décisions et de tes actes, dans l’appli comme en dehors. Si tu vas mal, appelle le 3114 (gratuit, 24h/24) ou le 15 en cas d’urgence.</div></div>
-  <div class="pt"><i>🔒</i><div><b>Tes données</b>Tes conversations servent à faire fonctionner l’appli et la mémoire des personnages. Elles ne sont ni vendues ni utilisées pour de la publicité. Tu peux tout supprimer à tout moment depuis les réglages.</div></div>
-  <label class="ck"><input type="checkbox" id="ck-age"><span>J’ai 18 ans ou plus.</span></label>
-  <label class="ck"><input type="checkbox" id="ck-charte"><span>J’ai lu et j’accepte la <button type="button" class="lnk" data-doc="charte">charte d’utilisation</button>.</span></label>
-  <label class="ck"><input type="checkbox" id="ck-privacy"><span>J’ai lu et j’accepte la <button type="button" class="lnk" data-doc="privacy">politique de confidentialité</button>.</span></label>
-  <button class="cta" id="consent-ok" disabled style="margin-top:16px">Continuer</button>
+<div id="consent" hidden role="dialog" aria-label="Premier lancement">
+  <span class="draft">PROJET DE TEXTE · À FAIRE RELIRE PAR UN AVOCAT</span>
+  <div class="step" data-step="1">
+    <h1>Ici, tout le monde est joué par une IA.</h1>
+    <p class="lead">Max et les personnes qu’il te présente n’existent pas. Leurs messages, leurs photos et leurs voix sont créés par une intelligence artificielle. Ils peuvent te faire du bien, te faire rire ou te contredire, mais aucun humain ne te répond.</p>
+    <button class="cta" data-next>J’ai compris</button>
+  </div>
+  <div class="step" data-step="2" hidden>
+    <h1>L’appli est réservée aux adultes.</h1>
+    <p class="lead">Indique ta date de naissance. Si tu as moins de 18 ans, tu ne peux pas créer de compte.</p>
+    <label class="field"><span>Date de naissance</span><input id="c-birth" type="date"></label>
+    <p class="lead" id="c-minor" hidden style="color:#C0392B">Désolé, l’appli est réservée aux personnes de 18 ans ou plus.</p>
+    <button class="cta" id="c-birth-ok" disabled>Continuer</button>
+  </div>
+  <div class="step" data-step="3" hidden>
+    <h1>Tes choix restent les tiens.</h1>
+    <p class="lead">Les personnages peuvent se tromper. Ne leur confie pas une décision importante, et ne compte pas sur eux en cas d’urgence. Si tu vas mal, appelle le 3114, gratuit, jour et nuit. En danger immédiat, appelle le 15 ou le 112.</p>
+    <label class="ck"><input type="checkbox" id="ck-charte"><span>J’ai lu et j’accepte la charte et les conditions d’utilisation.</span></label>
+    <p class="lead" style="font-size:14px">Lire : <button type="button" class="lnk" data-doc="charte">la charte</button>, <button type="button" class="lnk" data-doc="conditions">les conditions d’utilisation</button>, <button type="button" class="lnk" data-doc="privacy">la politique de confidentialité</button></p>
+    <button class="cta" id="c-rules-ok" disabled>Continuer</button>
+  </div>
+  <div class="step" data-step="4" hidden>
+    <h1>Ce que tu racontes ici peut être très intime.</h1>
+    <p class="lead">Pour te répondre et se souvenir de toi, l’appli enregistre tes conversations et les envoie à un prestataire d’IA : [nom du prestataire, pays]. Tu peux y parler de ta santé, de ta vie amoureuse ou sexuelle, de tes croyances. La loi demande ton accord clair pour ça.</p>
+    <label class="ck"><input type="checkbox" id="ck-intime"><span>J’accepte que l’appli enregistre et utilise mes conversations, y compris ce que j’y confie d’intime, pour faire vivre mes échanges avec les personnages.</span></label>
+    <label class="ck"><input type="checkbox" id="ck-presta"><span>J’accepte que mes messages et les photos que j’envoie soient transmis à [nom du prestataire] pour créer les réponses.</span></label>
+    <p class="lead" style="font-size:14px">Sans ces deux accords, les personnages ne peuvent pas te répondre. Tu peux les retirer quand tu veux dans « Mon profil », puis « Mes accords ».</p>
+    <div style="display:flex;gap:10px;margin-top:8px"><button class="cta" id="c-refuse" style="flex:1;margin:0;background:transparent;color:var(--ink);border:1px solid var(--border)">Je refuse</button><button class="cta" id="c-accept" style="flex:1;margin:0">J’accepte</button></div>
+  </div>
 </div>
 <div id="doc" hidden role="dialog" aria-label="Document">
   <div class="top"><button class="iconbtn plain" id="doc-close" aria-label="Retour"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button></div>
   <div id="doc-body"></div>
 </div>
+<template id="doc-charte"><h1>Charte</h1><p class="muted">Version [numéro], en vigueur le [date]</p>
+<h2>1. Tu parles à une IA</h2><p>Tous les personnages de [nom de l’appli], Max compris, sont fictifs et joués par une intelligence artificielle. Leur vie, leurs souvenirs, leurs émotions, leurs photos et leurs voix sont inventés. Si une photo ressemble à quelqu’un de réel, c’est un hasard.</p><p>Les personnages restent dans leur rôle, parce que c’est le principe de l’appli. Si tu veux sincèrement savoir à qui tu parles, ils sont conçus pour te dire la vérité.</p>
+<h2>2. Une IA peut se tromper</h2><p>Un personnage peut dire quelque chose de faux, d’incohérent ou de blessant. Vérifie toute information importante ailleurs.</p><p>Ce qu’il dit n’est jamais un avis médical, psychologique, juridique ou financier. N’arrête pas un traitement, ne signe rien et n’engage pas d’argent parce qu’un personnage te l’a conseillé.</p>
+<h2>3. Tes choix et tes actes t’appartiennent</h2><p>C’est toi qui décides de ce que tu fais dans la vraie vie. Une conversation dans l’appli n’autorise et n’excuse aucun acte dangereux ou illégal, envers toi ou envers quelqu’un d’autre.</p><p>Nous restons responsables de l’appli et de nos propres fautes. Les conditions d’utilisation expliquent ce partage.</p>
+<h2>4. L’appli n’est pas un service d’urgence</h2><p>Personne ne surveille les conversations en direct et personne n’enverra les secours. Si tu parles d’une vraie détresse, le personnage est conçu pour sortir de son rôle et t’orienter vers de l’aide, mais il peut ne pas la voir.</p><ul><li><b>3114</b> : prévention du suicide, gratuit, 24 h/24 et 7 j/7</li><li><b>15</b> ou <b>112</b> : urgence vitale</li><li><b>114</b> : urgence par SMS, si tu ne peux pas parler ou entendre</li></ul>
+<h2>5. Garde de la place pour les autres</h2><p>On peut s’attacher à un personnage, même en sachant que c’est une IA. Si tu dors moins, si tu t’isoles ou si tu dépenses plus que prévu, fais une pause et parles-en à un proche ou à un médecin.</p><p>Aucun personnage ne doit te culpabiliser pour que tu restes ou que tu paies. Si ça arrive, signale-le : c’est un défaut.</p>
+<h2>6. Les personnages ont leur caractère</h2><p>Un personnage peut te contredire, refuser, bouder ou faire une pause. Après des insultes gratuites et répétées, il peut couper le contact pour toujours. Payer un abonnement n’y change rien, et Max pourra te présenter quelqu’un d’autre.</p>
+<h2>7. Ce qui est interdit</h2><ul><li>utiliser l’appli si tu as moins de 18 ans, ou la prêter à un mineur</li><li>toute scène romantique ou sexuelle qui implique un mineur, même inventé</li><li>envoyer la photo ou les informations de quelqu’un sans son accord</li><li>demander l’image intime ou truquée d’une vraie personne</li><li>faire passer les photos d’un personnage pour celles d’une vraie personne</li><li>chercher de l’aide pour blesser quelqu’un ou enfreindre la loi</li></ul>
+<h2>8. Un problème ? Signale-le</h2><p>Appuie longuement sur un message ou une photo, puis choisis « Signaler ». Tu peux aussi écrire à [adresse mail de contact].</p>
+</template>
+<template id="doc-conditions"><h1>Conditions d’utilisation</h1><p class="muted">Version [numéro], en vigueur le [date].</p><p>Ces conditions forment le contrat entre toi et l’éditeur de [nom de l’appli]. La charte en fait partie.</p>
+<h2>1. Qui édite l’appli</h2><ul><li><b>Éditeur :</b> [nom et prénom suivis de « EI », ou nom, forme et capital de la société]</li><li><b>Adresse :</b> [adresse]</li><li><b>Contact :</b> [adresse mail] et [téléphone]</li><li><b>Immatriculation :</b> [numéro RNE ou RCS] et [numéro de TVA, s’il y en a un]</li><li><b>Hébergeur :</b> [nom, adresse et téléphone]</li></ul>
+<h2>2. Ce que fait l’appli</h2><p>L’appli permet de discuter par messages avec des personnages fictifs et adultes, joués par une IA. Ils peuvent envoyer des photos créées par IA, écrire en premier et se souvenir de ce que tu leur racontes. [Ajouter les vocaux, les vidéos et les appels quand ils existeront.]</p><p>C’est un service de divertissement et de compagnie. Il ne remplace ni un soin, ni un professionnel, ni un service de rencontre avec de vraies personnes.</p>
+<h2>3. Qui peut l’utiliser</h2><p>Il faut avoir 18 ans ou plus. Nous vérifions l’âge par [méthode à choisir]. Un compte ouvert par un mineur est fermé et ses données sont supprimées.</p>
+<h2>4. Ton compte</h2><p>Donne des informations exactes et garde ton mot de passe pour toi. Si tu penses que quelqu’un utilise ton compte, préviens-nous vite à [adresse mail].</p>
+<h2>5. Le comportement des personnages</h2><p>Le caractère de chaque personnage est tiré au hasard et ne se règle pas. Il peut refuser une demande, faire une pause de 24 à 48 heures ou couper définitivement le contact après des insultes gratuites et répétées. Tu gardes alors ton compte, et Max peut te présenter quelqu’un d’autre.</p><p>Les réponses d’une IA ne sont pas prévisibles à 100 %. Nous mettons en place des filtres et nous les améliorons grâce aux signalements.</p>
+<h2>6. Ce que tu t’engages à respecter</h2><p>Tu respectes les interdictions listées au point 7 de la charte. Tu t’engages aussi à ne pas contourner les protections de l’appli, ne pas la copier, ne pas l’utiliser avec des robots et ne pas revendre ton accès.</p>
+<h2>7. Signalement, suspension et fermeture</h2><p>Tu peux signaler un message ou une photo sans quitter l’appli.</p><p>Si tu enfreins ces règles, nous pouvons retirer un contenu, suspendre ton compte ou le fermer, selon la gravité. Nous t’expliquons pourquoi et tu peux contester en écrivant à [adresse mail]. En cas de faute grave, par exemple un contenu sexuel impliquant un mineur, la fermeture est immédiate et nous pouvons alerter les autorités.</p><p>Si nous fermons ton compte sans faute de ta part, nous te prévenons au moins [30 jours] avant et nous remboursons la période payée que tu n’as pas utilisée.</p>
+<h2>8. Tes contenus et les nôtres</h2><p>Tes messages et tes photos restent à toi. Tu nous autorises seulement à les enregistrer et à les traiter pour faire fonctionner l’appli, tant que ton compte existe.</p><p>Tu peux garder les photos des personnages pour ton usage personnel. Tu ne peux ni les vendre, ni les publier sans dire qu’elles sont créées par IA.</p>
+<h2>9. L’abonnement Premium</h2><ul><li><b>Prix :</b> [prix TTC par mois], affiché avant tout achat</li><li><b>Ce qu’il apporte :</b> [liste exacte des avantages et des limites]</li><li><b>Renouvellement :</b> automatique chaque mois, jusqu’à ce que tu résilies</li><li><b>Paiement :</b> par ton compte Apple ou Google</li><li><b>Résiliation :</b> à tout moment, sans frais, dans « Mon profil » puis « Abonnement ». L’accès Premium dure jusqu’à la fin de la période payée.</li><li><b>Après la résiliation :</b> [ce que la personne garde]</li></ul><p>Supprimer l’appli ou ton compte n’arrête pas toujours l’abonnement chez Apple ou Google. Résilie d’abord l’abonnement ; l’appli te le rappelle avant la suppression.</p><p><b>Droit de rétractation.</b> Tu as 14 jours après l’achat pour changer d’avis, sans donner de raison. Le bouton « Me rétracter » se trouve dans « Mon profil » puis « Abonnement ». Pour un achat fait par Apple ou Google, il t’amène vers leur demande de remboursement. [Conditions exactes à valider par l’avocat.]</p>
+<h2>10. Les garanties prévues par la loi</h2><p>Tu bénéficies de la garantie légale de conformité (articles L. 224-25-1 et suivants du code de la consommation) et de la garantie des vices cachés (articles 1641 à 1649 du code civil). Si l’appli ne fonctionne pas comme prévu, écris-nous à [adresse mail].</p><p>[Insérer ici l’encadré officiel obligatoire, mot pour mot, tiré de l’annexe du décret du 29 juin 2022.]</p>
+<h2>11. Qui est responsable de quoi</h2><p><b>Toi.</b> Tu es responsable de tes décisions, de tes actes et de ce que tu envoies dans l’appli. Tu es aussi responsable des dommages que tu causes en enfreignant ces conditions.</p><p><b>Nous.</b> Nous sommes responsables du bon fonctionnement de l’appli et des dommages causés par nos manquements ou par un défaut de l’appli.</p><p>Nous ne répondons pas d’un dommage qui vient uniquement :</p><ul><li>de ton non-respect de ces conditions</li><li>du fait imprévisible et insurmontable d’une personne extérieure au contrat</li><li>d’un cas de force majeure</li></ul><p>Rien dans ces conditions ne retire ou ne réduit les droits que la loi te donne, notamment ton droit à être indemnisé.</p>
+<h2>12. Pannes et évolutions</h2><p>L’appli peut s’arrêter un moment pour une panne ou une mise à jour. Nous pouvons la faire évoluer pour une raison valable, comme la sécurité, la loi ou une amélioration, sans frais pour toi.</p><p>Si un changement te pénalise de façon importante, nous te prévenons au moins [30 jours] avant et tu peux résilier sans frais. Un nouveau prix ne s’applique jamais sans que tu sois prévenu avant, avec la possibilité de résilier. Une nouvelle version importante de ces conditions t’est présentée dans l’appli pour accord.</p>
+<h2>13. Partir</h2><p>Tu peux supprimer ton compte quand tu veux dans « Mon profil », tout en bas. La politique de confidentialité explique ce qui est effacé, et quand.</p>
+<h2>14. En cas de désaccord</h2><p>Écris-nous d’abord à [adresse mail] : la plupart des problèmes se règlent comme ça. Si notre réponse ne te convient pas, tu peux saisir gratuitement notre médiateur de la consommation dans l’année qui suit ta réclamation écrite : [nom, adresse postale et site du médiateur].</p><p>La médiation n’est jamais obligatoire. Tu peux aussi aller directement devant le tribunal.</p><p>Le droit français s’applique. Si tu vis dans un autre pays de l’Union européenne, tu gardes les protections obligatoires de ton pays et tu peux saisir ses tribunaux.</p>
+</template>
+<template id="doc-privacy"><h1>Politique de confidentialité</h1><p class="muted">Version [numéro], en vigueur le [date]. À ajuster dès que les prestataires sont choisis.</p>
+<h2>En bref</h2><ul><li>Tes conversations servent à faire vivre tes échanges. Nous ne les vendons pas et nous ne les utilisons pas pour la publicité.</li><li>Elles sont envoyées à un prestataire d’IA, qui crée les réponses.</li><li><b>Quand tu supprimes un message ou une conversation, ça disparaît de ton écran, mais le personnage s’en souvient.</b> Pour l’effacer vraiment, écris-nous ou supprime ton compte.</li><li>Tu peux retirer ton accord, demander une copie de tes données ou tout effacer.</li></ul>
+<h2>1. Qui est responsable de tes données</h2><p>[Nom de l’éditeur], [adresse]. Pour toute question sur tes données : [adresse mail dédiée]. [Nom et contact du délégué à la protection des données, s’il y en a un.]</p>
+<h2>2. Quelles données, pourquoi, et de quel droit</h2><ul><li><b>Adresse mail, mot de passe chiffré, langue</b> : créer et protéger ton compte. Base : le contrat entre nous.</li><li><b>Date de naissance ou preuve d’âge</b> : réserver l’appli aux adultes. Base : [à valider par l’avocat].</li><li><b>Messages, photos et vocaux que tu envoies</b> : créer les réponses et garder la conversation. Base : le contrat, et ton accord explicite pour ce qui est intime.</li><li><b>Souvenirs notés par chaque personnage (faits, moments, ressenti)</b> : se souvenir de toi. Base : le contrat, et ton accord explicite pour ce qui est intime.</li><li><b>Signes de détresse dans un message</b> : t’orienter vers une aide comme le 3114. Base : ton accord explicite.</li><li><b>Signalements et contenus bloqués</b> : protéger les utilisateurs et améliorer les filtres. Base : notre intérêt légitime, et ton accord explicite pour ce qui est intime.</li><li><b>État de l’abonnement (sans ton numéro de carte)</b> : activer le Premium. Base : le contrat et nos obligations comptables.</li><li><b>Date et version des textes acceptés</b> : prouver ton accord. Base : nos obligations légales.</li><li><b>Identifiant de notification</b> : t’envoyer les messages des personnages. Base : ton accord, donné sur ton téléphone.</li><li><b>Journaux techniques (erreurs, connexions)</b> : sécurité et réparation des pannes. Base : notre intérêt légitime.</li></ul><p>Notre intérêt légitime, c’est de garder l’appli sûre et en état de marche.</p>
+<h2>3. Les données intimes</h2><p>Tu peux parler de ta santé, de ta vie sexuelle, de ton orientation, de ta religion ou de tes opinions. Ces données sont mieux protégées par la loi, et nous ne les traitons qu’avec ton accord explicite, demandé à part au premier lancement.</p><p>Tu peux le retirer à tout moment dans « Mon profil », puis « Mes accords ». Les personnages ne pourront plus te répondre, et l’appli te proposera de tout effacer. Ce qui a été fait avant le retrait reste valable.</p>
+<h2>4. Comment l’IA utilise ce que tu écris</h2><p>À chaque réponse, l’appli envoie au prestataire d’IA tes derniers messages et les souvenirs du personnage. Elle analyse aussi le ton de l’échange pour choisir la réaction du personnage, par exemple s’il boude ou s’il coupe le contact.</p><p>Chaque personnage a sa propre mémoire. Il ne voit pas ce que tu dis aux autres.</p><p>Tes conversations ne servent pas à entraîner des modèles d’IA, ni chez nous ni chez nos prestataires. [À garantir dans le contrat de chaque prestataire.]</p><p>Personne de notre équipe ne lit tes conversations, sauf dans trois cas : tu nous le demandes, un contenu est signalé ou bloqué, ou la loi nous y oblige.</p>
+<h2>5. Qui d’autre reçoit tes données</h2><ul><li><b>[Supabase, proposé]</b> : comptes et sauvegarde, [région européenne à confirmer]</li><li><b>[IA de texte]</b> : créer les réponses, [pays]</li><li><b>[IA d’images et de voix]</b> : créer les photos et les vocaux, [pays]</li><li><b>[Vérification d’âge]</b> : confirmer que tu es majeur, [pays]</li><li><b>Apple et Google</b> : abonnement et notifications, [à préciser]</li></ul><p>Chacun signe un contrat qui l’oblige à protéger tes données et à suivre nos instructions, sauf Apple et Google, qui appliquent aussi leurs propres règles. Nous pouvons devoir transmettre des données à la justice si la loi l’exige.</p><p>Si un prestataire se trouve hors de l’Union européenne, nous utilisons une protection prévue par le RGPD : [décision d’adéquation ou clauses contractuelles types, prestataire par prestataire]. Tu peux en demander une copie.</p>
+<h2>6. Combien de temps nous les gardons</h2><p>Toutes ces durées sont proposées et doivent être validées.</p><ul><li><b>Compte, conversations, photos et souvenirs</b> : tant que ton compte existe</li><li><b>Compte inactif</b> : effacé après [2 ans] sans connexion, avec un mail d’avertissement avant</li><li><b>Compte supprimé</b> : effacé tout de suite de l’appli, et sous [30 jours] des copies de secours</li><li><b>Signalements</b> : [1 an]</li><li><b>Journaux techniques</b> : [6 à 12 mois]</li><li><b>Preuve de tes accords</b> : [5 ans après la fermeture du compte]</li><li><b>Documents comptables</b> : 10 ans</li></ul>
+<h2>7. Comment nous les protégeons</h2><p>Tes données sont chiffrées pendant leur transport et sur nos serveurs, et leur accès est limité et enregistré. [À confirmer par le développement avant publication.] Aucun système n’est infaillible. En cas de fuite qui présente un risque élevé pour toi, nous te prévenons rapidement.</p>
+<h2>8. Tes droits</h2><p>Tu peux nous demander de :</p><ul><li>voir tes données et en recevoir une copie, y compris les souvenirs notés par les personnages</li><li>les corriger</li><li>effacer tout ou partie, sans forcément supprimer ton compte</li><li>limiter leur utilisation ou t’y opposer</li><li>les récupérer dans un format réutilisable</li><li>retirer un accord</li><li>décider de ce qu’elles deviennent après ta mort</li></ul><p>Écris à [adresse mail dédiée]. C’est gratuit et nous répondons sous un mois. Si la demande est complexe, ce délai peut être allongé de deux mois, et nous te prévenons.</p><p>Si notre réponse ne te convient pas, tu peux <a href="https://www.cnil.fr/fr/adresser-une-plainte" target="_blank" rel="noopener">déposer une plainte à la CNIL</a>.</p>
+<h2>9. Les autres personnes dont tu parles</h2><p>Tu vas sûrement parler de tes proches. Évite leurs noms complets, leurs coordonnées et leurs secrets, et n’envoie pas leur photo sans leur accord.</p>
+<h2>10. Les mineurs</h2><p>L’appli est interdite aux moins de 18 ans. Si nous découvrons le compte d’un mineur, nous le fermons et nous effaçons ses données. Pour nous en signaler un, écris à [adresse mail].</p>
+<h2>11. Si cette politique change</h2><p>Nous te prévenons dans l’appli avant tout changement important. Si le changement demande un nouvel accord, nous te le demandons à nouveau. Les anciennes versions restent disponibles sur demande.</p>
+</template>
 <div class="sheet" id="sheet" hidden><div class="sheet-in" role="dialog" aria-label="Actions"><div class="reacts" id="sheet-reacts"></div><div id="sheet-acts"></div><button class="act cancel" id="sheet-cancel">Annuler</button></div></div>
 <div class="viewer" id="viewer" role="dialog" aria-label="Photo"><div class="fx" id="viewer-media"></div><button class="iconbtn" id="viewer-close" aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button><div class="vbar"><button class="txtbtn" id="v-save">Enregistrer</button><button class="txtbtn danger" id="v-del">Supprimer</button></div></div>
 </div>
@@ -359,35 +433,41 @@ function newContact(crit) {
 }
 function openContact(c) { V = c; c.unread = 0; save(); history = []; setReply('chat', null); show('chat', false); renderChat(); }
 // ---------- Charte, confidentialité et profil (textes provisoires, en cours de rédaction)
-const DOCS = {
-  charte: ['Charte d’utilisation', [
-    ['Ce que propose l’appli', 'Des conversations avec des personnages fictifs joués par une intelligence artificielle. Aucun personnage n’est une vraie personne, aucun numéro n’est réel.'],
-    ['Réservé aux adultes', 'L’appli est réservée aux personnes de 18 ans ou plus. Tout contenu impliquant une personne mineure est interdit.'],
-    ['Ta responsabilité', 'Les réponses des personnages peuvent être fausses, imprécises ou inadaptées. Elles ne constituent jamais un avis médical, psychologique, juridique ou financier. Tu restes seul responsable de tes choix, de tes décisions et de tes actes, dans l’appli comme en dehors.'],
-    ['Respect', 'Les personnages ont leur caractère : des insultes répétées peuvent les amener à couper la conversation, voire à te bloquer.'],
-    ['Si tu vas mal', 'L’appli ne remplace pas une aide humaine. En cas de détresse : 3114 (prévention du suicide, gratuit, 24h/24), 15 ou 112 en cas d’urgence.'],
-  ]],
-  privacy: ['Politique de confidentialité', [
-    ['Ce que nous collectons', 'Ton profil (prénom, date de naissance, ville si tu les renseignes), tes messages et les photos échangées.'],
-    ['Pourquoi', 'Pour faire fonctionner les conversations et la mémoire de chaque personnage. Jamais pour de la publicité, et rien n’est vendu.'],
-    ['Où', 'Dans cette démo, tout reste dans ton navigateur. Les messages sont envoyés au service d’IA uniquement pour générer les réponses.'],
-    ['Tes droits', 'Tu peux consulter, corriger ou supprimer tes données à tout moment. « Supprimer mon compte », en bas des réglages, efface tout.'],
-  ]],
-};
-const CONSENT_V = 1;
+const CONSENT_V = 2;
+const CONSENT = () => store.get('consent', {}) || {};
+const dataOK = () => { const c = CONSENT(); return !!(c.intime && c.presta); };
 function openDoc(k) {
-  const [title, parts] = DOCS[k];
-  $('#doc-body').innerHTML = `<span class="draft">TEXTE PROVISOIRE · EN COURS DE RÉDACTION</span><h1 style="font-size:26px;margin:0 0 8px">${esc(title)}</h1>` + parts.map(([h, t]) => `<h2>${esc(h)}</h2><p>${esc(t)}</p>`).join('');
+  $('#doc-body').innerHTML = `<span class="draft">PROJET DE TEXTE · À FAIRE RELIRE PAR UN AVOCAT</span>` + $('#doc-' + k).innerHTML;
   $('#doc').hidden = false; $('#doc').scrollTop = 0;
 }
 document.querySelectorAll('[data-doc]').forEach((b) => b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); openDoc(b.dataset.doc); });
 $('#doc-close').onclick = () => { $('#doc').hidden = true; };
-const cks = ['#ck-age', '#ck-charte', '#ck-privacy'];
-cks.forEach((c) => $(c).onchange = () => { $('#consent-ok').disabled = !cks.every((x) => $(x).checked); });
-$('#consent-ok').onclick = () => { store.set('consent', { v: CONSENT_V, at: Date.now() }); $('#consent').hidden = true; };
-if ((store.get('consent', null)?.v || 0) < CONSENT_V) $('#consent').hidden = false;
-const PF = store.get('profile', {});
-[['#pf-name', 'name'], ['#pf-birth', 'birth'], ['#pf-city', 'city']].forEach(([sel, k]) => { $(sel).value = PF[k] || ''; $(sel).onchange = () => { PF[k] = $(sel).value.trim(); store.set('profile', PF); checkBirth(); }; });
+function step(n) { document.querySelectorAll('#consent .step').forEach((x) => x.hidden = +x.dataset.step !== n); $('#consent').scrollTop = 0; }
+const ageOf = (d) => (Date.now() - new Date(d)) / (365.25 * 864e5);
+$('#consent [data-next]').onclick = () => step(2);
+$('#c-birth').oninput = $('#c-birth').onchange = () => { const v = $('#c-birth').value, a = v ? ageOf(v) : NaN; const minor = a >= 0 && a < 18; $('#c-minor').hidden = !minor; $('#c-birth-ok').disabled = !(a >= 18 && a < 120); };
+$('#c-birth-ok').onclick = () => { const pf = store.get('profile', {}); pf.birth = $('#c-birth').value; store.set('profile', pf); $('#pf-birth').value = pf.birth; step(3); };
+$('#ck-charte').onchange = () => { $('#c-rules-ok').disabled = !$('#ck-charte').checked; };
+$('#c-rules-ok').onclick = () => step(4);
+const finishConsent = (ok) => {
+  const both = ok && $('#ck-intime').checked && $('#ck-presta').checked;
+  store.set('consent', { v: CONSENT_V, at: Date.now(), charte: Date.now(), intime: ok && $('#ck-intime').checked ? Date.now() : null, presta: ok && $('#ck-presta').checked ? Date.now() : null });
+  if (ok && !both) { $('#c-accept').textContent = 'Coche les deux cases'; setTimeout(() => { $('#c-accept').textContent = 'J’accepte'; }, 1800); return; }
+  $('#consent').hidden = true; syncAccords();
+};
+$('#c-accept').onclick = () => finishConsent(true);
+$('#c-refuse').onclick = () => finishConsent(false);
+if ((CONSENT().v || 0) < CONSENT_V) { $('#consent').hidden = false; step(1); }
+function syncAccords() { const c = CONSENT(); $('#acc-intime').checked = !!c.intime; $('#acc-presta').checked = !!c.presta; $('#acc-note').hidden = dataOK(); }
+[['#acc-intime', 'intime'], ['#acc-presta', 'presta']].forEach(([sel, k]) => $(sel).onchange = () => {
+  const c = CONSENT();
+  if (!$(sel).checked && !confirm('Retirer cet accord ? Les personnages ne pourront plus te répondre. Tu pourras le redonner quand tu veux.')) { $(sel).checked = true; return; }
+  c[k] = $(sel).checked ? Date.now() : null; store.set('consent', c); syncAccords();
+  if (!dataOK() && confirm('Veux-tu aussi effacer toutes tes conversations et tes données ?')) { clearTimeout(spontTimer); try { localStorage.clear(); } catch {} location.reload(); }
+});
+syncAccords();
+const PF = new Proxy({}, { get: (_, k) => store.get('profile', {})[k], set: (_, k, v) => { const pf = store.get('profile', {}); pf[k] = v; store.set('profile', pf); return true; } });
+[['#pf-name', 'name'], ['#pf-birth', 'birth'], ['#pf-city', 'city']].forEach(([sel, k]) => { $(sel).value = PF[k] || ''; $(sel).onchange = () => { PF[k] = $(sel).value.trim(); checkBirth(); }; });
 function checkBirth() {
   const b = PF.birth && new Date(PF.birth); if (!b || isNaN(b)) return;
   const age = (Date.now() - b) / (365.25 * 864e5);
@@ -731,9 +811,13 @@ async function remember2(c) {
   const from = c.memN || 0, msgs = c.messages.slice(from).filter((m) => m.who !== 'sys' && !m.err);
   if (msgs.length < 12) return;
   const tr = msgs.slice(-60).map((m) => `${m.who === 'me' ? 'LUI' : 'ELLE'}: ${m.video ? '[vidéo]' : m.photo ? '[photo : ' + (m.desc || '') + ']' : m.text}`).join('\n');
-  const res = await orOnce([{ role: 'system', content: `Tu tiens le carnet de souvenirs de ${c.persona.firstName}, qui échange des SMS avec LUI. Mets à jour le carnet avec les nouveaux messages : garde tout ce qui compte, corrige ce qui a changé, n'invente rien. Deux parties courtes : « Lui : » (prénom, âge, boulot, ville, famille, amis et leurs prénoms, goûts, projets, soucis, ce qu'il a confié) et « Nous : » (les moments marquants entre eux avec la date approximative, disputes, blagues récurrentes, surnoms, promesses, photos échangées). 1500 caractères maximum. Réponds uniquement avec le carnet.` }, { role: 'user', content: `Carnet actuel :\n${c.memory || '(vide)'}\n\nNouveaux messages (du ${new Date(msgs[0].at).toLocaleDateString('fr-FR')} au ${new Date(msgs.at(-1).at).toLocaleDateString('fr-FR')}) :\n${tr}` }], { temperature: .3, maxTokens: 700 });
+  const res = await orOnce([{ role: 'system', content: `Tu tiens le carnet de souvenirs de ${c.persona.firstName}, qui échange des SMS avec LUI. Mets à jour le carnet avec les nouveaux messages, n'invente rien. Ce carnet doit tenir des années : trois parties.
+« Lui (pour toujours) : » prénom, âge, boulot, ville, famille, amis et leurs prénoms, animaux, goûts, ses grandes confidences, ce qui l'a marqué. Tu n'effaces JAMAIS rien de cette partie, tu corriges seulement ce qui a changé (« a quitté son boulot de X pour Y »).
+« Nos moments importants : » les moments qui comptent entre eux, avec le mois et l'année (premier échange, premières confidences, grosses disputes et réconciliations, surnoms, promesses, dates importantes). Tu gardes les moments importants pour toujours ; s'il faut de la place, tu raccourcis les anciens en une ligne au lieu de les supprimer.
+« Ces derniers temps : » ce qui se passe en ce moment (son humeur, ce qu'il prépare, les blagues du moment), remplacé au fur et à mesure.
+4000 caractères maximum en tout, style télégraphique. Réponds uniquement avec le carnet.` }, { role: 'user', content: `Carnet actuel :\n${c.memory || '(vide)'}\n\nNouveaux messages (du ${new Date(msgs[0].at).toLocaleDateString('fr-FR')} au ${new Date(msgs.at(-1).at).toLocaleDateString('fr-FR')}) :\n${tr}` }], { temperature: .3, maxTokens: 1600 });
   const t = (res.text || '').trim();
-  if (t.length > 20) { c.memory = t.slice(0, 2000); c.memN = c.messages.length; save(); }
+  if (t.length > 20) { c.memory = t.slice(0, 4500); c.memN = c.messages.length; save(); }
 }
 function systemPrompt(first) {
   const p = S.persona, h = new Date().getHours();
@@ -831,6 +915,7 @@ async function reply({ spontaneous = '', contact = S } = {}) {
       await brain(); const L = S.lim;
       if (L.next) { L.stage = Math.max(L.next, 2); if (L.stage === 2) { L.pauseUntil = Date.now() + rnd(24, 48) * 36e5; L.pts = 0; } L.next = null; save(); }
     }
+    if (!dataOK()) { if (!spontaneous && S.messages.at(-1)?.who !== 'sys') addSystem('Sans ton accord, les personnages ne peuvent pas te répondre · Réglages › Mes accords'); return; }
     if (offline()) return; // elle a coupé ou l'a bloqué : ses messages restent sans réponse, même pas lus
     const first = !S.messages.some((m) => m.who === 'her');
     const lastUser = [...S.messages].reverse().find((m) => m.who === 'me');
@@ -1143,6 +1228,7 @@ async function maxReplyLLM() {
   } finally { maxBusy = false; maxTyping = false; renderMax(); }
 }
 async function maxReply() {
+  if (!dataOK()) { if (M.msgs.at(-1)?.who !== 'sys') { M.msgs.push({ who: 'sys', text: 'Sans ton accord, Max ne peut pas te répondre · Réglages › Mes accords', at: Date.now() }); saveMax(); renderMax?.(); } return; }
   if (ORKEY()) return maxReplyLLM();
   if (maxBusy) return; maxBusy = true;
   try {

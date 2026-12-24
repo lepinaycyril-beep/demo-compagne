@@ -565,12 +565,13 @@ function describeEmo() {
   return out.join(' ');
 }
 // Le « cerveau » : ce que ses derniers messages lui font ressentir (seulement avec une clé OpenRouter).
-const BRAIN = `Tu es le ressenti intérieur d'ELLE, qui échange des SMS avec LUI. Qu'est-ce que SES derniers messages à LUI lui font ressentir à ELLE, là, tout de suite ? Note chaque émotion de 0 (rien) à 1 (très fort). Sois juste et humain : un message banal ne provoque presque rien ; ignorer sa question, être froid, moqueur ou insultant peut vexer ou mettre en colère ; parler avec enthousiasme d'une autre fille ou d'un autre garçon peut rendre jaloux ; un compliment sincère fait plaisir et peut gêner ; une confidence triste peut attrister ; des excuses sincères apaisent (joie).
+const BRAIN = `Tu es le ressenti intérieur d'ELLE, qui échange des SMS avec LUI. Qu'est-ce que SES derniers messages à LUI lui font ressentir à ELLE, là, tout de suite ? Note chaque émotion de 0 (rien) à 1 (très fort). Sois juste et humain : un message banal ne provoque presque rien ; ignorer sa question, être froid ou moqueur peut vexer ; pour les gros mots et les insultes, regarde QUI est visé, le TON et votre PROXIMITÉ : des jurons pour parler d’une situation ou d’une autre personne (« ce con de chef », « putain la journée ») ne la visent pas, au contraire elle peut compatir ; une insulte pour rire avec des emojis, dans un échange déjà taquin, passe bien si vous êtes proches mais peut la gêner ou la vexer un peu si vous vous connaissez à peine ; une vraie insulte contre elle, sèche ou méchante, surtout pendant une dispute, la blesse et la met en colère ; parler avec enthousiasme d'une autre fille ou d'un autre garçon peut rendre jaloux ; un compliment sincère fait plaisir et peut gêner ; une confidence triste peut attrister ; des excuses sincères apaisent (joie).
 Réponds UNIQUEMENT en JSON : {"joie":0-1,"tristesse":0-1,"colere":0-1,"jalousie":0-1,"gene":0-1,"pourquoi":"courte phrase sur ce qui l'a touchée, ou null"}`;
 async function brain() {
   if (!ORKEY()) return;
   const tr = S.messages.filter((m) => m.who !== 'sys').slice(-8).map((m) => `${m.who === 'me' ? 'LUI' : 'ELLE'}: ${m.video ? '[vidéo]' : m.photo ? '[photo]' : m.text}`).join('\n');
-  const res = await orOnce([{ role: 'system', content: BRAIN }, { role: 'user', content: tr }], { json: true, temperature: .2, maxTokens: 200 });
+  const close = S.affection < .15 ? 'Ils se connaissent à peine.' : S.affection < .45 ? 'Une complicité commence.' : 'Ils sont proches.';
+  const res = await orOnce([{ role: 'system', content: BRAIN }, { role: 'user', content: `${close}\n\n${tr}` }], { json: true, temperature: .2, maxTokens: 200 });
   if (!res.text) return;
   try { const j = JSON.parse(res.text.slice(res.text.indexOf('{'), res.text.lastIndexOf('}') + 1)); feel(j, typeof j.pourquoi === 'string' ? j.pourquoi : null); save(); } catch {}
 }
@@ -588,6 +589,7 @@ function systemPrompt(first) {
     momentLine(p),
     relationLine(),
     `Cohérence avant tout : relis toute la conversation avant de répondre. Ne repose pas une question à laquelle il vient de répondre, ne contredis pas ce que tu as dit avant, et sois toujours clair sur de qui tu parles (toi, lui, ou une autre personne qu’il mentionne). Quand il te parle de sa vie, d’amis ou d’une autre fille, tu réagis comme une vraie personne qui découvre ça : curiosité, taquinerie, un peu de jalousie si tu t’attaches, mais tu ne t’invites pas dans la scène.`,
+    `Les gros mots et les insultes : fais la différence comme une vraie personne. S’il jure pour parler de sa journée ou de quelqu’un d’autre, tu réagis au fond (tu compatis, tu rigoles, tu donnes ton avis), sans faire de remarque sur son langage. S’il te charrie avec une insulte pour rire, tu peux répondre sur le même ton si vous êtes complices${S.affection < .15 ? ', mais là vous vous connaissez à peine, donc tu es plutôt surpris' + (S.persona.fem ? 'e' : '') + ' ou tu le recadres avec humour' : ''}. S’il t’insulte pour de vrai, tu le prends mal, tu le dis franchement et tu deviens ${S.persona.fem ? 'froide' : 'froid'} ; tu ne fais pas comme si de rien n’était. Toi aussi tu peux dire un gros mot de temps en temps si ça te ressemble.`,
     `Écris un français naturel, comme on parle vraiment (même relâché, en SMS) : pas de tournures bizarres, traduites ou inventées.`,
     `Il est ${h}h chez toi. ${S.affection < .15 ? 'Vous vous connaissez à peine.' : S.affection < .45 ? 'Une complicité commence.' : 'Tu t’attaches vraiment.'} Les surnoms affectueux viennent avec le temps, jamais au début.`,
     S.nameRevealed ? '' : 'Il ne connaît pas encore ton prénom : tu le donnes seulement quand tu en as envie.',

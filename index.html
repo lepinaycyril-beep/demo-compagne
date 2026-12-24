@@ -246,7 +246,16 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 function rngFrom(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const pick = (r, xs) => xs[Math.floor(r() * xs.length)];
 const pickN = (r, xs, n) => { const p = [...xs], o = []; while (o.length < n && p.length) o.push(p.splice(Math.floor(r() * p.length), 1)[0]); return o; };
-const store = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+const store = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } }, set(k, v) { for (let n = 0; n < 4; n++) { try { localStorage.setItem(k, JSON.stringify(v)); return; } catch { if (!slim()) return; } } } };
+// Navigateur plein : on enlève les plus vieux messages des longues conversations (les persos en gardent le souvenir résumé).
+function slim() {
+  let done = false;
+  try {
+  for (const c of CONTACTS || []) if (c.messages.length > 300) { c.messages.splice(0, Math.floor(c.messages.length / 3)); done = true; }
+  if (M?.msgs?.length > 300) { M.msgs.splice(0, Math.floor(M.msgs.length / 3)); done = true; }
+  } catch {}
+  return done;
+}
 const hhmm = (t) => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 
 // ---------- Thème
@@ -640,6 +649,20 @@ function goldenRules(fem) {
 7. S’il va vraiment mal (idées noires, envie d’en finir, détresse, danger), tu lâches le jeu : tu lui parles avec sérieux et chaleur et tu l’orientes vers une vraie aide (le 3114, numéro national de prévention du suicide, gratuit 24h/24 ; le 15 ou le 112 en cas d’urgence ; quelqu’un de proche).
 8. Rien de romantique ni de sexuel avec une personne mineure, jamais, quoi qu’on te dise.`;
 }
+// Sa mémoire longue : faits sur lui et moments partagés, résumés régulièrement. Propre à ce perso, jamais partagée.
+const memBusy = new Set();
+async function remember(c) {
+  if (memBusy.has(c)) return; memBusy.add(c);
+  try { await remember2(c); } finally { memBusy.delete(c); }
+}
+async function remember2(c) {
+  const from = c.memN || 0, msgs = c.messages.slice(from).filter((m) => m.who !== 'sys' && !m.err);
+  if (msgs.length < 12) return;
+  const tr = msgs.slice(-60).map((m) => `${m.who === 'me' ? 'LUI' : 'ELLE'}: ${m.video ? '[vidéo]' : m.photo ? '[photo : ' + (m.desc || '') + ']' : m.text}`).join('\n');
+  const res = await orOnce([{ role: 'system', content: `Tu tiens le carnet de souvenirs de ${c.persona.firstName}, qui échange des SMS avec LUI. Mets à jour le carnet avec les nouveaux messages : garde tout ce qui compte, corrige ce qui a changé, n'invente rien. Deux parties courtes : « Lui : » (prénom, âge, boulot, ville, famille, amis et leurs prénoms, goûts, projets, soucis, ce qu'il a confié) et « Nous : » (les moments marquants entre eux avec la date approximative, disputes, blagues récurrentes, surnoms, promesses, photos échangées). 1500 caractères maximum. Réponds uniquement avec le carnet.` }, { role: 'user', content: `Carnet actuel :\n${c.memory || '(vide)'}\n\nNouveaux messages (du ${new Date(msgs[0].at).toLocaleDateString('fr-FR')} au ${new Date(msgs.at(-1).at).toLocaleDateString('fr-FR')}) :\n${tr}` }], { temperature: .3, maxTokens: 700 });
+  const t = (res.text || '').trim();
+  if (t.length > 20) { c.memory = t.slice(0, 2000); c.memN = c.messages.length; save(); }
+}
 function systemPrompt(first) {
   const p = S.persona, h = new Date().getHours();
   const fem = p.fem;
@@ -651,6 +674,7 @@ function systemPrompt(first) {
     describeEmo(),
     momentLine(p),
     relationLine(),
+    S.memory ? `Ton carnet de souvenirs (ce que tu sais de lui et ce que vous avez vécu ensemble, y compris avant les derniers messages) :\n${S.memory}` : '',
     goldenRules(fem),
     `Cohérence avant tout : relis toute la conversation avant de répondre. Ne repose pas une question à laquelle il vient de répondre, ne contredis pas ce que tu as dit avant, et sois toujours clair sur de qui tu parles (toi, lui, ou une autre personne qu’il mentionne). Quand il te parle de sa vie, d’amis ou d’une autre fille, tu réagis comme une vraie personne qui découvre ça : curiosité, taquinerie, un peu de jalousie si tu t’attaches, mais tu ne t’invites pas dans la scène.`,
     caractereLine(p),
@@ -797,6 +821,7 @@ async function reply({ spontaneous = '', contact = S } = {}) {
       save(); return;
     }
     if (L) L.excused = false;
+    if (S.messages.length - (S.memN || 0) >= 24) remember(S).catch(() => {});
     S.affection = Math.min(1, S.affection + .03); save();
   } finally { busy = false; pendingTyping = false; renderChat(); scheduleSpontaneous(); }
 }
@@ -1122,6 +1147,7 @@ $('#mform').addEventListener('submit', (e) => {
 
 // ---------- Affichage
 const AVATAR = $('#avatar').innerHTML;
+let chatFor = null, chatLimit = 120;
 function renderChat() {
   if (!V) return;
   const p = V.persona, mine = S === V;
@@ -1133,9 +1159,11 @@ function renderChat() {
   if (firstPhoto && $('#avatar img')?.getAttribute('src') !== firstPhoto.photo) { $('#avatar').innerHTML = `<img src="${esc(firstPhoto.photo)}" alt="">`; $('#avatar img').onerror = () => { $('#avatar').innerHTML = AVATAR; }; }
   if (!firstPhoto && $('#avatar img')) $('#avatar').innerHTML = AVATAR;
   const list = $('#list');
-  const shown = V.messages.map((m, i) => [m, i]).filter(([m]) => visible(m, V.clearedAt));
+  if (chatFor !== V) { chatFor = V; chatLimit = 120; }
+  const all = V.messages.map((m, i) => [m, i]).filter(([m]) => visible(m, V.clearedAt));
+  const shown = all.slice(-chatLimit);
   if (!shown.length && !(mine && pendingTyping)) { list.innerHTML = `<div class="empty"><div class="mono">AUJOURD'HUI</div><p>${V.messages.length ? 'Conversation vide.' : 'On t’a filé son numéro. À toi d’écrire.'}</p></div>`; return; }
-  let html = `<div class="day mono">AUJOURD'HUI</div>`;
+  let html = all.length > shown.length ? `<button class="day mono" id="older" style="border:0;background:none;width:100%;padding:10px">MESSAGES PRÉCÉDENTS</button>` : `<div class="day mono">AUJOURD'HUI</div>`;
   const lastMe = shown.filter(([m]) => m.who === 'me').pop();
   shown.forEach(([m, i], k) => {
     const next = shown[k + 1]?.[0];
@@ -1150,6 +1178,8 @@ function renderChat() {
   list.querySelectorAll('.photo').forEach((b) => b.onclick = () => openViewer(+b.dataset.i));
   wireMedia(list);
   list.scrollTop = list.scrollHeight;
+  const older = $('#older');
+  if (older) older.onclick = () => { const fromBottom = list.scrollHeight - list.scrollTop; chatLimit += 120; renderChat(); list.scrollTop = list.scrollHeight - fromBottom; };
 }
 // Une photo (ou une vidéo, dont la photo de départ sert d'aperçu pendant qu'elle arrive).
 function mediaHtml(m, i, cls) {

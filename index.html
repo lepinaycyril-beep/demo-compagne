@@ -1437,8 +1437,22 @@ $('#sel-save').onclick = () => { if (selected.size) savePhotos([...selected].map
 // Enregistrer : on prépare les fichiers à l'avance, pour que le partage iOS (« Enregistrer l'image ») s'ouvre tout de suite au toucher.
 const blobs = new Map();
 function prefetch(m) { if (!blobs.has(m.photo)) blobs.set(m.photo, fetch(m.photo).then((r) => r.ok ? r.blob() : null).catch(() => null)); return blobs.get(m.photo); }
+// Sur la copie enregistrée ou partagée seulement : un petit « AI » dans un coin (le logo de l'appli viendra à côté).
+// Dans l'appli, les photos restent intactes.
+async function watermark(b) {
+  try {
+    const img = await createImageBitmap(b), cv = document.createElement('canvas');
+    cv.width = img.width; cv.height = img.height; const g = cv.getContext('2d'); g.drawImage(img, 0, 0);
+    const u = Math.max(10, Math.round(Math.min(cv.width, cv.height) * .028)), pad = Math.round(u * .6);
+    g.font = `700 ${u}px -apple-system, system-ui, sans-serif`; const tw = g.measureText('AI').width;
+    const w = tw + pad * 2, h = u + pad * 1.4, x = cv.width - w - u, y = cv.height - h - u;
+    g.fillStyle = 'rgba(0,0,0,.45)'; g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, h / 2) : g.rect(x, y, w, h); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.92)'; g.textBaseline = 'middle'; g.fillText('AI', x + pad, y + h / 2 + 1);
+    return await new Promise((r) => cv.toBlob((x) => r(x || b), 'image/jpeg', .92));
+  } catch { return b; }
+}
 async function savePhotos(ms) {
-  const bs = await Promise.all(ms.map(prefetch));
+  const bs = await Promise.all(ms.map(async (m) => { const b = await prefetch(m); return b && watermark(b); }));
   const files = bs.map((b, k) => b && new File([b], `photo-${k + 1}.${(b.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg')}`, { type: b.type || 'image/jpeg' })).filter(Boolean);
   if (!files.length) { addToast('Impossible de récupérer la photo.'); return; }
   try { if (navigator.canShare?.({ files })) { await navigator.share({ files }); return; } } catch (e) { if (e.name === 'AbortError') return; }

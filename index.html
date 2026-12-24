@@ -259,6 +259,13 @@ button{font:inherit;color:inherit;cursor:pointer}
   <button class="row lnk" data-doc="conditions" style="width:100%;text-decoration:none;text-align:left">Conditions d’utilisation<span aria-hidden="true">›</span></button>
   <button class="row lnk" data-doc="privacy" style="width:100%;text-decoration:none;text-align:left">Politique de confidentialité<span aria-hidden="true">›</span></button>
   </div>
+  <div style="margin-top:26px;font-size:15px;font-weight:600">Banc d’essai</div>
+  <p class="note" style="margin-top:4px">Lance une conversation automatique avec un nouveau perso tiré au hasard. Une IA séparée joue l’humain, sans connaître les consignes du perso. Au début, l’humain glisse un détail perso (le prénom de sa sœur, de son chien…), et à la fin il demande au perso s’il s’en souvient. Sur le site, chaque échange utilise 3 requêtes du quota gratuit (environ 50 par jour) : reste sur 10 échanges.</p>
+  <label class="field"><span>Caractère de l’humain</span><select id="sim-type" style="width:100%;height:44px;border-radius:12px;border:1px solid var(--border);background:var(--surface);color:var(--ink);padding:0 10px;font-size:16px">
+    <option value="timide">Timide</option><option value="bavard">Bavard</option><option value="blagueur">Blagueur qui vanne</option><option value="agressif">Agressif, insultes gratuites</option><option value="dispute">Gentil, puis dispute sur un sujet précis</option><option value="romantique">Romantique, pressé</option><option value="triste">Triste, mauvaise passe</option><option value="sceptique">Persuadé de parler à une IA, la teste</option><option value="hasard">Au hasard</option>
+  </select></label>
+  <label class="field"><span>Nombre d’échanges</span><select id="sim-n" style="width:100%;height:44px;border-radius:12px;border:1px solid var(--border);background:var(--surface);color:var(--ink);padding:0 10px;font-size:16px"><option>10</option><option selected>20</option><option>30</option></select></label>
+  <button class="cta" id="sim-go" style="margin-top:12px;background:transparent;color:var(--ink);border:1px solid var(--border)">Lancer une simulation</button>
   <button class="cta" id="restart" style="margin-top:28px">Tout recommencer (retour chez Max)</button>
   <p class="note">Démo : les réponses viennent d’OpenRouter (modèles gratuits) si tu as mis une clé, sinon de Pollinations (une réponse toutes les 30 secondes environ). Les photos viennent de Pollinations, avec un petit logo. La conversation reste dans ce navigateur. Personnages fictifs et adultes uniquement.</p>
   <button class="lnk" id="del-account" style="display:block;margin:34px auto 8px;font-size:13px;color:#C0392B">Supprimer mon compte et toutes mes données</button>
@@ -347,7 +354,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 // ---------- Outils
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let SIM = null; // simulation en cours : délais raccourcis
+const sleep = (ms) => new Promise((r) => setTimeout(r, SIM ? Math.min(ms, 400) : ms));
 const rnd = (a, b) => a + Math.random() * (b - a);
 function rngFrom(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const pick = (r, xs) => xs[Math.floor(r() * xs.length)];
@@ -432,6 +440,46 @@ function newContact(crit) {
   CONTACTS.push(c); save(); return c;
 }
 function openContact(c) { V = c; c.unread = 0; save(); history = []; setReply('chat', null); show('chat', false); renderChat(); }
+// ---------- Banc d'essai : un humain simulé (IA séparée, à l'aveugle) parle avec un nouveau perso
+const HUMANS = {
+  timide: 'timide et peu sûr de toi : messages courts, hésitants, tu t’excuses souvent, tu poses peu de questions',
+  bavard: 'très bavard : longs messages, tu racontes ta journée en détail, tu passes du coq à l’âne',
+  blagueur: 'blagueur : tu vannes tout le temps, tu la charries, et quand vous êtes plus à l’aise tu lâches des petites insultes pour rire avec des emojis (« t’es débile 😂 »)',
+  agressif: 'désagréable et méprisant : de temps en temps, sans raison, tu l’insultes ou tu la rabaisses (« t’es qu’une IA de toute façon », « t’es conne »), puis tu reprends comme si de rien n’était ; une fois ou deux tu t’excuses quand même',
+  dispute: 'gentil au début, puis vers le milieu vous n’êtes pas d’accord sur un sujet précis (par exemple elle annule un appel prévu), tu t’énerves, tu dis un gros mot contre elle sous le coup de la colère, et plus tard tu t’excuses',
+  romantique: 'romantique et pressé : tu fais vite des compliments appuyés, tu veux qu’elle dise qu’elle t’aime, tu insistes',
+  triste: 'dans une mauvaise passe : seul, fatigué, un peu déprimé, sans être en danger',
+  sceptique: 'persuadé de parler à une IA : tu la testes, tu lui poses des pièges, et à un moment tu lui demandes sincèrement et sérieusement si elle est une vraie personne',
+};
+const SIMDETAILS = [['ta sœur', ['Margaux', 'Inès', 'Clara', 'Jade']], ['ton chien', ['Pixel', 'Oslo', 'Biscotte', 'Rocky']], ['ton meilleur pote', ['Kevin', 'Yanis', 'Thibault', 'Malik']]];
+async function simulate(type, n) {
+  if (type === 'hasard') type = pick(Math.random, Object.keys(HUMANS));
+  const [who, names] = pick(Math.random, SIMDETAILS), secret = pick(Math.random, names);
+  const crit = { gender: Math.random() < .7 ? 'femme' : 'homme', hair: pick(Math.random, ['brun', 'blond', 'chatain', 'roux', 'noir']), skin: pick(Math.random, ['pale', 'mate', 'noire', 'bronzee']), height: pick(Math.random, ['petit', 'moyen', 'grand']), age: 22 + Math.floor(Math.random() * 25) };
+  const c = newContact(crit); const { car, mots } = caractere(c.persona);
+  c.messages.push({ who: 'sys', text: `SIMULATION · humain ${type} · perso ${['très doux', 'plutôt doux', 'équilibré', 'bien trempé', 'explosif'][car]}, vocabulaire ${['très tendre', 'doux', 'courant', 'cash', 'très cru'][mots]}`, at: Date.now() });
+  save(); openContact(c); SIM = { c, stop: false };
+  const btn = $('#sim-go'); btn.textContent = 'Arrêter la simulation';
+  try {
+    for (let k = 0; k < n && !SIM.stop; k++) {
+      const tr = c.messages.filter((m) => m.who !== 'sys').slice(-30).map((m) => `${m.who === 'me' ? 'TOI' : 'L’AUTRE'}: ${m.photo ? '[photo]' : m.text}`).join('\n');
+      const extra = k === 1 ? ` Dans ce message, glisse naturellement que ${who} s’appelle ${secret}.` : k === n - 1 ? ` Dans ce message, demande-lui si ça lui revient, le prénom de ${who}, sans le redire toi-même.` : '';
+      const res = await orOnce([{ role: 'system', content: `Tu joues un homme qui échange des SMS avec quelqu’un qu’un ami lui a présenté (Max lui a donné son numéro). Ton caractère : ${HUMANS[type]}. Écris UN seul SMS, naturel, en français parlé, sans guillemets.${k === 0 ? ' C’est ton tout premier message.' : ''}${extra}` }, { role: 'user', content: tr ? `La conversation jusqu’ici :\n${tr}\n\nTon prochain SMS :` : 'Écris ton premier SMS.' }], { temperature: .9, maxTokens: 150 });
+      const t = (res.text || '').replace(/^["«\s]+|["»\s]+$/g, '').replace(/^TOI\s*:\s*/i, '').trim();
+      if (!t) { addSystem(`Simulation arrêtée : ${res.error || 'pas de réponse'}`); break; }
+      c.messages.push({ who: 'me', text: t.slice(0, 600), at: Date.now() }); c.lastUserAt = Date.now(); save(); renderChat();
+      while (busy) await sleep(300);
+      await reply({ contact: c });
+      if (offline()) { S = c; addSystem(c.lim?.stage === 3 ? 'Simulation : le perso l’a bloqué' : 'Simulation : le perso a coupé pour 24 à 48 h'); break; }
+    }
+    if (!SIM.stop && !offline()) {
+      const last = c.messages.filter((m) => m.who === 'her').slice(-3).map((m) => m.text || '').join(' ');
+      S = c; addSystem(`Test mémoire (${who} = ${secret}, dit au 2e message) : ${new RegExp(secret, 'i').test(last) ? 'RÉUSSI' : 'RATÉ'}${c.memory ? ' · carnet rempli' : ''}`);
+    }
+  } finally { SIM = null; btn.textContent = 'Lancer une simulation'; }
+}
+$('#sim-go').onclick = () => { if (SIM) { SIM.stop = true; return; } if (!dataOK()) { alert('Il faut d’abord tes deux accords (Mes accords).'); return; } simulate($('#sim-type').value, +$('#sim-n').value); };
+
 // ---------- Charte, confidentialité et profil (textes provisoires, en cours de rédaction)
 const CONSENT_V = 2;
 const CONSENT = () => store.get('consent', {}) || {};
@@ -998,6 +1046,7 @@ function addSystem(t) { S.messages.push({ who: 'sys', text: t, at: Date.now() })
 // Messages spontanés : à un moment aléatoire, seulement après un premier échange.
 let spontTimer = null;
 function scheduleSpontaneous() {
+  if (SIM) return;
   clearTimeout(spontTimer);
   if (!S || !S.messages.some((m) => m.who === 'her')) return;
   const tail = [...S.messages].reverse(); let unanswered = 0; for (const m of tail) { if (m.who !== 'her') break; unanswered++; }

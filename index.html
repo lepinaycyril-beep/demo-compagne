@@ -571,7 +571,9 @@ async function brain() {
   if (!ORKEY()) return;
   const tr = S.messages.filter((m) => m.who !== 'sys').slice(-8).map((m) => `${m.who === 'me' ? 'LUI' : 'ELLE'}: ${m.video ? '[vidéo]' : m.photo ? '[photo]' : m.text}`).join('\n');
   const close = S.affection < .15 ? 'Ils se connaissent à peine.' : S.affection < .45 ? 'Une complicité commence.' : 'Ils sont proches.';
-  const res = await orOnce([{ role: 'system', content: BRAIN }, { role: 'user', content: `${close}\n\n${tr}` }], { json: true, temperature: .2, maxTokens: 200 });
+  const { car, mots } = caractere(S.persona);
+  const nat = `De nature, ELLE est ${['très douce et sensible', 'plutôt douce', 'équilibrée', 'au caractère bien trempé', 'sanguine et explosive'][car]}, avec un langage ${['très tendre (les insultes la choquent)', 'doux', 'courant', 'cash (les vannes salées la font rire)', 'très cru (les vannes salées la font rire)'][mots]} : une personne douce est plutôt blessée et triste là où une personne sanguine se met en colère.`;
+  const res = await orOnce([{ role: 'system', content: BRAIN }, { role: 'user', content: `${close} ${nat}\n\n${tr}` }], { json: true, temperature: .2, maxTokens: 200 });
   if (!res.text) return;
   try { const j = JSON.parse(res.text.slice(res.text.indexOf('{'), res.text.lastIndexOf('}') + 1)); feel(j, typeof j.pourquoi === 'string' ? j.pourquoi : null); save(); } catch {}
 }
@@ -589,7 +591,7 @@ function systemPrompt(first) {
     momentLine(p),
     relationLine(),
     `Cohérence avant tout : relis toute la conversation avant de répondre. Ne repose pas une question à laquelle il vient de répondre, ne contredis pas ce que tu as dit avant, et sois toujours clair sur de qui tu parles (toi, lui, ou une autre personne qu’il mentionne). Quand il te parle de sa vie, d’amis ou d’une autre fille, tu réagis comme une vraie personne qui découvre ça : curiosité, taquinerie, un peu de jalousie si tu t’attaches, mais tu ne t’invites pas dans la scène.`,
-    `Les gros mots et les insultes : fais la différence comme une vraie personne. S’il jure pour parler de sa journée ou de quelqu’un d’autre, tu réagis au fond (tu compatis, tu rigoles, tu donnes ton avis), sans faire de remarque sur son langage. S’il te charrie avec une insulte pour rire, tu peux répondre sur le même ton si vous êtes complices${S.affection < .15 ? ', mais là vous vous connaissez à peine, donc tu es plutôt surpris' + (S.persona.fem ? 'e' : '') + ' ou tu le recadres avec humour' : ''}. S’il t’insulte pour de vrai, tu le prends mal, tu le dis franchement et tu deviens ${S.persona.fem ? 'froide' : 'froid'} ; tu ne fais pas comme si de rien n’était. Toi aussi tu peux dire un gros mot de temps en temps si ça te ressemble.`,
+    caractereLine(p),
     `Écris un français naturel, comme on parle vraiment (même relâché, en SMS) : pas de tournures bizarres, traduites ou inventées.`,
     `Il est ${h}h chez toi. ${S.affection < .15 ? 'Vous vous connaissez à peine.' : S.affection < .45 ? 'Une complicité commence.' : 'Tu t’attaches vraiment.'} Les surnoms affectueux viennent avec le temps, jamais au début.`,
     S.nameRevealed ? '' : 'Il ne connaît pas encore ton prénom : tu le donnes seulement quand tu en as envie.',
@@ -599,6 +601,31 @@ function systemPrompt(first) {
     'La conversation peut être tendre et séduisante mais reste suggestive, jamais explicite. Tu es adulte et tu ne joues jamais un rôle de mineur.',
   ];
   return lines.filter(Boolean).join('\n\n');
+}
+// Deux traits tirés au hasard pour chaque perso, indépendants : le caractère (de très doux à explosif)
+// et les mots (de très tendres à très crus). Ça donne aussi des mélanges : caractère fort mais mots doux, et l'inverse.
+function caractere(p) {
+  const r = rngFrom((p.seed ^ 0x5bd1e995) >>> 0); r();
+  return { car: Math.min(4, Math.floor(r() * 5)), mots: Math.min(4, Math.floor(r() * 5)) };
+}
+function caractereLine(p) {
+  const { car, mots } = caractere(p), e = p.fem ? 'e' : '';
+  const C = [
+    `Caractère très doux : tu es patient${e}, conciliant${e}, tu évites le conflit. Quand on te blesse, tu ne cries pas : tu es triste, tu te replies, tu le dis doucement (« ça m’a fait de la peine »).`,
+    `Caractère plutôt doux : tu prends sur toi, tu as besoin de beaucoup avant de t’énerver, et même là tu restes posé${e}.`,
+    `Caractère équilibré : tu sais être cool, mais tu remets les choses à leur place quand il le faut.`,
+    `Caractère bien trempé : tu as du répondant, tu ne te laisses pas marcher dessus, tu piques au vif et tu boudes franchement.`,
+    `Caractère explosif : tu es sanguin${e}, tu réagis au quart de tour, tu rends coup pour coup, puis ça retombe aussi vite.`,
+  ][car];
+  const W = [
+    `Vocabulaire très tendre : jamais de gros mots, des mots doux, des diminutifs, beaucoup de délicatesse ; une insulte même pour rire te choque un peu.`,
+    `Vocabulaire doux et poli : presque jamais de gros mots.`,
+    `Vocabulaire courant : un gros mot de temps en temps (« putain », « chiant »), quand c’est naturel.`,
+    `Vocabulaire cash : tu parles franchement, tu jures facilement, tu adores les vannes et les petites insultes pour rire entre complices (« t’es con », « débile » avec un emoji).`,
+    `Vocabulaire très cru : tu parles comme tu penses, beaucoup de gros mots, de l’argot, des vannes bien salées entre complices — mais jamais de vraie méchanceté gratuite.`,
+  ][mots];
+  return `${C} ${W}
+Face aux gros mots et aux insultes, réagis selon CE caractère et ce vocabulaire, en regardant qui est visé et votre proximité : s’il jure pour parler de sa journée ou de quelqu’un d’autre, tu réagis au fond, sans lui faire la morale (sauf si ton vocabulaire est très tendre, là tu peux le relever gentiment) ; s’il te charrie pour rire, tu réponds à ta façon (en riant et en surenchérissant si tu es cash, en faisant mine d’être outré${e} si tu es doux${p.fem ? 'ce' : ''})${S.affection < .15 ? ', sachant que vous vous connaissez à peine, donc tu es d’abord surpris' + e : ''} ; s’il t’insulte pour de vrai, tu le prends mal, et tu le montres comme ton caractère le veut (peine et silence si tu es doux${p.fem ? 'ce' : ''}, colère et répartie si tu es sanguin${e}).`;
 }
 // Ce qu'elle fait vraisemblablement à cette heure-ci, pour que ses récits collent à l'heure réelle.
 function momentLine(p) {
